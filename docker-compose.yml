@@ -1,35 +1,34 @@
-# Dokploy bu dosyayı kullanır. Alan adı ve HTTPS, Dokploy'un Domains sekmesinden
-# "app" servisi ve 8080 portu seçilerek verilir; bu yüzden burada port açılmaz.
+# Dokploy bu dosyayı kullanır. Veritabanı burada değildir; Dokploy'un kendi PostgreSQL servisidir.
+# Alan adı Dokploy'un Domains sekmesinden "kolegyum-web" servisine (port 80) verilir.
+# Servis adları bilerek uzun: Dokploy'un ortak ağında başka projelerin "api" veya "web"
+# servisleriyle karışmamalıdır.
 services:
-  app:
-    build: .
+  kolegyum-web:
+    build: ./apps/web
     restart: unless-stopped
-    environment:
-      DATABASE_URL: postgres://kolegyum:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD tanımlı değil}@kolegyum-db:5432/kolegyum?sslmode=disable
     depends_on:
-      kolegyum-db:
+      kolegyum-api:
         condition: service_healthy
-    networks: [internal]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
-  # Adı bilerek "db" değil: app, Dokploy'un ortak ağına da bağlanır ve oradaki
-  # başka bir projenin "db" servisiyle karışmamalıdır.
-  kolegyum-db:
-    image: postgres:18-alpine
+  kolegyum-api:
+    build: ./apps/api
     restart: unless-stopped
     environment:
-      POSTGRES_USER: kolegyum
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD tanımlı değil}
-      POSTGRES_DB: kolegyum
-    volumes: ["db-data:/var/lib/postgresql"]
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL tanımlı değil}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kolegyum -d kolegyum"]
-      interval: 5s
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
       timeout: 3s
-      retries: 20
-    networks: [internal]
+      retries: 3
+      start_period: 30s
+    networks: [default, dokploy-network] # Veritabanı dokploy-network üzerindedir.
 
 networks:
-  internal:
-
-volumes:
-  db-data:
+  dokploy-network:
+    external: true

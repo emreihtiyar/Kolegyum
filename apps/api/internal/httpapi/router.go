@@ -5,10 +5,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"os"
-	"path"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -20,21 +16,14 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-func New(db Pinger, webDir string) http.Handler {
+func New(db Pinger) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 
-	health := healthHandler(db)
-	r.Get("/health", health)
-	r.Route("/api", func(r chi.Router) {
-		r.Get("/health", health)
-		r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Bulunamadı"})
-		})
+	r.Get("/api/health", healthHandler(db))
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Bulunamadı"})
 	})
-	if webDir != "" {
-		r.NotFound(webHandler(webDir))
-	}
 	return r
 }
 
@@ -48,27 +37,6 @@ func healthHandler(db Pinger) http.HandlerFunc {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "database": "ok"})
-	}
-}
-
-// webHandler derlenmiş arayüzü sunar. Dosyaya karşılık gelmeyen adresler React Router'a bırakılır.
-func webHandler(dir string) http.HandlerFunc {
-	files := http.FileServer(http.Dir(dir))
-	return func(w http.ResponseWriter, r *http.Request) {
-		clean := path.Clean("/" + r.URL.Path)
-		info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(clean)))
-		switch {
-		case err == nil && !info.IsDir():
-			if strings.HasPrefix(clean, "/assets/") {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			}
-			files.ServeHTTP(w, r)
-		case strings.HasPrefix(clean, "/assets/"):
-			http.NotFound(w, r)
-		default:
-			w.Header().Set("Cache-Control", "no-cache")
-			http.ServeFile(w, r, filepath.Join(dir, "index.html"))
-		}
 	}
 }
 

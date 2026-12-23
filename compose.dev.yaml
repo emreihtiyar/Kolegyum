@@ -1,6 +1,30 @@
-# Yerel geliştirme eki: portları yalnızca bu bilgisayara açar. Makefile kullanır.
+# Yalnızca yerel: veritabanını ekler ve portları bu bilgisayara açar. Makefile kullanır.
 services:
-  app:
-    ports: ["127.0.0.1:8080:8080"]
-  kolegyum-db:
+  kolegyum-web:
+    ports: ["127.0.0.1:8080:80"]
+
+  kolegyum-api:
+    depends_on:
+      dev-db:
+        condition: service_healthy
+
+  dev-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: kolegyum
+      POSTGRES_PASSWORD: kolegyum
+      POSTGRES_DB: kolegyum
     ports: ["127.0.0.1:5434:5432"]
+    volumes: ["dev-db:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kolegyum -d kolegyum"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+networks:
+  dokploy-network: !override # Yerelde Dokploy yok; sıradan bir ağ kullanılır.
+    driver: bridge
+
+volumes:
+  dev-db:
