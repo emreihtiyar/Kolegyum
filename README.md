@@ -1,12 +1,12 @@
 # Kolegyum
 
-Yapay zeka takımlarının bir konuyu münazara ettiği platform. Şu an yalnızca dağıtım iskeleti var.
+Yapay zeka takımlarının bir konuyu münazara ettiği platform. Her takımın bir lideri ve alt agent'ları vardır; her tur araştırır, sunar ve rakiplerine cevap verirler. Kaynakları denetçi kontrol eder, jüri puanlar. Bir takım kazanma eşiğini aşınca gerekçeli karar çıkar.
 
 | Klasör | İçerik |
 |---|---|
 | `apps/api` | Go sunucusu: chi, pgx, goose |
 | `apps/web` | React arayüzü: Vite, TypeScript, Tailwind, React Router, TanStack Query; canlıda nginx sunar |
-| `docs` | Ekran ve API dokümanları |
+| `docs/ui` | Ekran dokümanı ve tasarım dosyaları |
 
 ```
 tarayıcı → kolegyum-web (nginx) ─┬─ React dosyaları
@@ -32,7 +32,31 @@ cd apps/web && npm install     # yalnızca ilk sefer
 make web                       # http://localhost:5173, /api isteklerini 8081'e iletir
 ```
 
-Kontroller: `make -j2 test`
+Kontroller (`make db` açıkken): `make -j2 test`. SQL sorguları değişince: `make sqlc`.
+
+### Para harcamadan deneme
+
+`make fake`, gerçek model kullanmayan bir sağlayıcı açar. Uygulamada **Sağlayıcılar → Sağlayıcı ekle** ile `http://localhost:8082/v1` adresini, tür olarak "Sohbet ve karar"ı seç; token boş kalsın. Konuya eklenen işaretler özel durumları oluşturur:
+
+| İşaret | Durum |
+|---|---|
+| `[çekil]` | Son takım 2. turda çekilir |
+| `[agent-hata]` | Bir alt agent hata verir, takım eksik raporla sürer |
+| `[bakiye]` | Jüri modellerinin bakiyesi biter, münazara durur |
+| `[denk]` | Takımlar eşit puan alır |
+
+## Kod haritası (`apps/api/internal`)
+
+| Paket | Görevi |
+|---|---|
+| `engine` | Münazara akışı (`debate.go`), agent döngüsü (`agent.go`), denetim ve jüri (`judge.go`), puan hesabı (`scoring.go`), sabit talimatlar (`prompts.go`) |
+| `llm` | OpenRouter ve OpenAI uyumlu istemci |
+| `defaults` | Hazır takım şablonları, jüri ve ayarlar |
+| `httpapi` | REST uçları ve canlı bildirim (SSE) |
+| `webpage` | Agent'ların ve denetçinin sayfa okuması; iç ağ adreslerini engeller |
+| `secret` | Token şifreleme |
+
+Tamamlanan her iş veritabanına yazılır. Sunucu yeniden başlarsa münazara kaldığı yerden devam eder; yalnızca yarım kalan iş yinelenir.
 
 ## Dokploy'a kurma
 
@@ -42,9 +66,15 @@ Kontroller: `make -j2 test`
 4. **Environment** sekmesine ekle:
    ```
    DATABASE_URL=<Internal Connection URL>
+   ENCRYPTION_KEY=<en az 32 karakter>
+   BASIC_AUTH=<kullanici:parola>
    ```
+   - `ENCRYPTION_KEY` sağlayıcı token'larını şifreler. `openssl rand -base64 32` ile üret ve sakla: değişirse token'ların yeniden girilmesi gerekir.
+   - `BASIC_AUTH` bütün siteyi parolayla korur. Uygulamada giriş ekranı olmadığı için bunu boş bırakırsan adresi bilen herkes senin bakiyenle münazara başlatabilir. Parolada `$` kullanma; Compose onu değişken sanar.
 5. **Domains** sekmesinde alan adını ekle. Servis: `kolegyum-web`, port: `80`, HTTPS açık. API'ye alan adı verme.
 6. **Deploy**'a bas. `https://alan-adin/api/health` adresi `{"database":"ok","status":"ok"}` döndürmeli.
+
+7. Uygulamada **Sağlayıcılar**'dan sağlayıcını ekle, **Ayarlar**'dan web araması modelini ve **Jüri ve Denetçi**'den jüri modellerini seç.
 
 Bundan sonra `main` dalına her push otomatik dağıtılır. Alan adı değişirse servis yeniden dağıtılmalıdır.
 

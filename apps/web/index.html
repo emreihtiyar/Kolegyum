@@ -3,7 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>Kolegyum</title>
+    <script>
+      // Tema, sayfa çizilmeden uygulanır; yoksa açılışta yanlış renkler görünür.
+      var theme = localStorage.getItem('theme')
+      if (theme) document.documentElement.dataset.theme = theme
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -6,6 +6,8 @@ services:
   kolegyum-web:
     build: ./apps/web
     restart: unless-stopped
+    environment:
+      BASIC_AUTH: ${BASIC_AUTH:-} # kullanici:parola; boşsa site herkese açıktır.
     depends_on:
       kolegyum-api:
         condition: service_healthy
@@ -21,6 +23,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL tanımlı değil}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-} # Boşsa uygulama açılır ama token kaydedilemez.
     healthcheck:
       test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/api/health"]
       interval: 10s

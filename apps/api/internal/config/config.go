@@ -6,14 +6,18 @@ import (
 )
 
 type Config struct {
-	DatabaseURL string
-	Port        string
+	DatabaseURL       string
+	Port              string
+	EncryptionKey     string // sağlayıcı token'larını şifreler
+	AllowPrivatePages bool   // yalnızca yerel deneme: agent'lar localhost sayfalarını okuyabilir
 }
 
 func Load() (Config, error) {
 	c := Config{
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		Port:        os.Getenv("PORT"),
+		DatabaseURL:       os.Getenv("DATABASE_URL"),
+		Port:              os.Getenv("PORT"),
+		EncryptionKey:     os.Getenv("ENCRYPTION_KEY"),
+		AllowPrivatePages: os.Getenv("ALLOW_PRIVATE_PAGES") == "true",
 	}
 	if c.DatabaseURL == "" {
 		return c, errors.New("DATABASE_URL tanımlı değil")

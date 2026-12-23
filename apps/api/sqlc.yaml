@@ -1,0 +1,35 @@
+# Sorgular değişince: make sqlc
+version: "2"
+sql:
+  - engine: postgresql
+    schema: internal/db/migrations
+    queries: internal/store/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/store
+        sql_package: pgx/v5
+        emit_json_tags: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        initialisms: [id, url]
+        overrides:
+          - { db_type: uuid, go_type: string }
+          - { db_type: timestamptz, go_type: time.Time }
+          - { db_type: timestamptz, nullable: true, go_type: { import: time, type: Time, pointer: true } }
+          - { db_type: pg_catalog.timestamptz, go_type: time.Time }
+          - { db_type: pg_catalog.timestamptz, nullable: true, go_type: { import: time, type: Time, pointer: true } }
+          - { column: providers.token_enc, go_type: { type: "[]byte" }, go_struct_tag: 'json:"-"' }
+          - { column: team_templates.model, go_type: { import: kolegyum/internal/model, type: ModelRef, pointer: true } }
+          - { column: team_templates.leader, go_type: { import: kolegyum/internal/model, type: Agent } }
+          - { column: team_templates.agents, go_type: { import: kolegyum/internal/model, type: Agent, slice: true } }
+          - { column: debate_templates.setup, go_type: { import: kolegyum/internal/model, type: Setup } }
+          - { column: user_settings.settings, go_type: { import: kolegyum/internal/model, type: Settings } }
+          - { column: user_settings.jury, go_type: { import: kolegyum/internal/model, type: Jury } }
+          - { column: debates.setup, go_type: { import: kolegyum/internal/model, type: Setup } }
+          - { column: debates.verdict, go_type: { import: kolegyum/internal/model, type: Verdict, pointer: true } }
+          - { column: rounds.percents, go_type: { type: "[]*float64" } }
+          - { column: agent_runs.plan, go_type: { import: kolegyum/internal/model, type: Plan, pointer: true } }
+          - { column: agent_runs.searches, go_type: { type: "[]string" } }
+          - { column: agent_runs.sources, go_type: { import: kolegyum/internal/model, type: Source, slice: true } }
+          - { column: evaluations.scores, go_type: { import: kolegyum/internal/model, type: Score, slice: true } }

@@ -12,7 +12,10 @@ import (
 
 	"kolegyum/internal/config"
 	"kolegyum/internal/db"
+	"kolegyum/internal/engine"
 	"kolegyum/internal/httpapi"
+	"kolegyum/internal/secret"
+	"kolegyum/internal/webpage"
 )
 
 func main() {
@@ -30,15 +33,33 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	box, err := secret.New(cfg.EncryptionKey)
+	if err != nil {
+		return err
+	}
+	if !box.Ready() {
+		slog.Warn("ENCRYPTION_KEY tanımlı değil; token'lı sağlayıcı kaydedilemez")
+	}
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 
+	if err := httpapi.Seed(ctx, pool); err != nil {
+		return err
+	}
+	hub := engine.NewHub()
+	eng := engine.New(pool, box, webpage.New(cfg.AllowPrivatePages), hub)
+	engineDone := make(chan struct{})
+	go func() {
+		defer close(engineDone)
+		eng.Run(ctx)
+	}()
+
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(pool),
+		Handler:           httpapi.New(httpapi.Deps{DB: pool, Pool: pool, Box: box, Engine: eng, Hub: hub, Closing: ctx.Done()}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	failed := make(chan error, 1)
@@ -55,6 +76,11 @@ func run() error {
 	defer cancel()
 	if err := server.Shutdown(shutdown); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	// Motor durmadan havuz kapanmamalı; süren münazaralar yeni sunucuda devam eder.
+	select {
+	case <-engineDone:
+	case <-shutdown.Done():
 	}
 	return nil
 }

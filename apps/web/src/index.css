@@ -1,1 +1,203 @@
 @import "tailwindcss";
+@import "@fontsource-variable/figtree";
+
+/* t0-t7 takım renkleridir. Sıra, renk körlüğünde komşu renkler ayrışsın diye seçildi; değiştirme. */
+:root {
+  color-scheme: light;
+  --primary: #f44c26;
+  --on-primary: #ffffff;
+  --primary-ink: #c32c00;
+  --primary-soft: #ffeeea;
+  --secondary-soft: #e6f2ff;
+  --on-secondary-soft: #0c5d99;
+  --bg: #ffffff;
+  --surface: #f8f9fa;
+  --surface-2: #f0f2f4;
+  --surface-3: #e3e6e9;
+  --ink: #181a1c;
+  --ink-2: #5c5e63;
+  --ink-3: #6f7176;
+  --line: #dfe2e5;
+  --success: #0f7a38;
+  --success-soft: #dafbdf;
+  --warning: #8a5600;
+  --warning-soft: #ffefd4;
+  --danger: #c4262b;
+  --danger-soft: #ffecea;
+  --t0: #f47230;
+  --t1: #257de0;
+  --t2: #00b894;
+  --t3: #f2a600;
+  --t4: #ee7fac;
+  --t5: #008a17;
+  --t6: #6a4ce2;
+  --t7: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --primary: #f44c26;
+    --on-primary: #ffffff;
+    --primary-ink: #ffc9bb;
+    --primary-soft: #4a241b;
+    --secondary-soft: #1b3248;
+    --on-secondary-soft: #b8dcff;
+    --bg: #101112;
+    --surface: #1c1d1e;
+    --surface-2: #252628;
+    --surface-3: #313336;
+    --ink: #f5f6f8;
+    --ink-2: #a9abaf;
+    --ink-3: #8f9196;
+    --line: #313336;
+    --success: #60cb7c;
+    --success-soft: #1d3723;
+    --warning: #f5b34c;
+    --warning-soft: #432e14;
+    --danger: #f98a85;
+    --danger-soft: #4a2321;
+    --t0: #e76624;
+    --t1: #338ced;
+    --t2: #00a888;
+    --t3: #d28e05;
+    --t4: #e24d8b;
+    --t5: #0aac23;
+    --t6: #9887ef;
+    --t7: #eb6263;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary: #f44c26;
+  --on-primary: #ffffff;
+  --primary-ink: #ffc9bb;
+  --primary-soft: #4a241b;
+  --secondary-soft: #1b3248;
+  --on-secondary-soft: #b8dcff;
+  --bg: #101112;
+  --surface: #1c1d1e;
+  --surface-2: #252628;
+  --surface-3: #313336;
+  --ink: #f5f6f8;
+  --ink-2: #a9abaf;
+  --ink-3: #8f9196;
+  --line: #313336;
+  --success: #60cb7c;
+  --success-soft: #1d3723;
+  --warning: #f5b34c;
+  --warning-soft: #432e14;
+  --danger: #f98a85;
+  --danger-soft: #4a2321;
+  --t0: #e76624;
+  --t1: #338ced;
+  --t2: #00a888;
+  --t3: #d28e05;
+  --t4: #e24d8b;
+  --t5: #0aac23;
+  --t6: #9887ef;
+  --t7: #eb6263;
+}
+
+@theme inline {
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary-soft: var(--secondary-soft);
+  --color-on-secondary-soft: var(--on-secondary-soft);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-ink antialiased;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+}
+
+@layer components {
+  .field {
+    @apply w-full rounded-[14px] bg-surface-2 px-4 py-3 text-base text-ink placeholder:text-ink-3 disabled:opacity-60;
+  }
+  .card {
+    @apply rounded-[20px] bg-surface p-5;
+  }
+
+  .markdown {
+    @apply leading-relaxed break-words;
+  }
+  .markdown > * + * {
+    margin-top: 0.9em;
+  }
+  .markdown :is(h1, h2, h3, h4) {
+    @apply mt-[1.6em] font-bold leading-snug;
+  }
+  .markdown > :first-child {
+    margin-top: 0;
+  }
+  .markdown h1 {
+    @apply text-2xl;
+  }
+  .markdown h2 {
+    @apply text-xl;
+  }
+  .markdown h3 {
+    @apply text-lg;
+  }
+  .markdown ul {
+    @apply list-disc space-y-1.5 pl-5;
+  }
+  .markdown ol {
+    @apply list-decimal space-y-1.5 pl-5;
+  }
+  .markdown a {
+    @apply underline decoration-ink-3 underline-offset-2 hover:decoration-ink;
+  }
+  .markdown blockquote {
+    @apply border-l-2 border-line pl-4 text-ink-2;
+  }
+  .markdown code {
+    @apply rounded bg-surface-2 px-1 py-0.5 text-[0.9em];
+  }
+  .markdown pre {
+    @apply overflow-x-auto rounded-xl bg-surface-2 p-4;
+  }
+  .markdown pre code {
+    @apply bg-transparent p-0;
+  }
+  .markdown :is(th, td) {
+    @apply border-b border-line px-3 py-2 text-left align-top;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -26,7 +26,7 @@ func TestRoutes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			New(fakeDB{tt.dbErr}).ServeHTTP(rec, httptest.NewRequest("GET", tt.path, nil))
+			New(Deps{DB: fakeDB{tt.dbErr}}).ServeHTTP(rec, httptest.NewRequest("GET", tt.path, nil))
 			if rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.body) {
 				t.Fatalf("%s: %d %q", tt.path, rec.Code, rec.Body)
 			}
