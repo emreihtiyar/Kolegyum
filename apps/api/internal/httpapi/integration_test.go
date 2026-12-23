@@ -134,7 +134,7 @@ func TestDebates(t *testing.T) {
 	if bad["status"] != "bad_token" {
 		t.Fatalf("hatalı token: %v", bad)
 	}
-	c.do("POST", "/providers", map[string]any{"name": "Sahte", "base_url": provider.URL + "/v1", "kind": "both", "token": "gizli-token-1234"}, &saved)
+	c.do("POST", "/providers", map[string]any{"name": "Sahte", "base_url": provider.URL + "/v1/chat/completions/", "kind": "both", "token": "gizli-token-1234"}, &saved)
 	if saved["status"] != "ok" || saved["model_count"] != 4.0 || saved["token_hint"] != "••••1234" || saved["token_enc"] != nil {
 		t.Fatalf("sağlayıcı: %v", saved)
 	}

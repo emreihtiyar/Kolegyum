@@ -37,6 +37,13 @@ func (in *providerInput) validate(needName bool) error {
 	var p problems
 	in.Name = strings.TrimSpace(in.Name)
 	in.BaseURL = strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
+	// Dokümanlardan kopyalanan tam uç adresi de kabul edilir.
+	for _, path := range []string{"/chat/completions", "/systemone", "/decisions", "/models"} {
+		if base, ok := strings.CutSuffix(in.BaseURL, path); ok {
+			in.BaseURL = strings.TrimRight(base, "/")
+			break
+		}
+	}
 	if in.Token != nil {
 		t := strings.TrimSpace(*in.Token)
 		in.Token = &t

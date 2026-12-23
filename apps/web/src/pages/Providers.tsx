@@ -154,7 +154,7 @@ function ProviderDialog({ provider: p, onClose }: { provider: Provider | null; o
         <Field label="Ad" required error={errors.name}>
           <Input value={form.name} onChange={(e) => set({ name: e.target.value })} />
         </Field>
-        <Field label="Base API URL" required error={errors.base_url} hint="Çoğu sağlayıcıda /v1 ile biter.">
+        <Field label="Base API URL" required error={errors.base_url} hint="Çoğu sağlayıcıda /v1 ile biter. TypeSafe (Jev) için: https://api.typesafe.ai/v1">
           <Input type="url" inputMode="url" placeholder="https://api.ornek.com/v1" value={form.base_url} onChange={(e) => set({ base_url: e.target.value })} />
         </Field>
         <Field

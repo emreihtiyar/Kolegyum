@@ -190,8 +190,16 @@ func (e *apiError) UnmarshalJSON(b []byte) error {
 	var obj struct {
 		Message string `json:"message"`
 	}
-	_ = json.Unmarshal(b, &obj)
-	e.Message = obj.Message
+	if json.Unmarshal(b, &obj) == nil {
+		e.Message = obj.Message
+		return nil
+	}
+	var list []struct { // doğrulama hataları
+		Message string `json:"msg"`
+	}
+	if json.Unmarshal(b, &list) == nil && len(list) > 0 {
+		e.Message = list[0].Message
+	}
 	return nil
 }
 
@@ -224,7 +232,8 @@ func call(ctx context.Context, ep Endpoint, method, path string, body, out any) 
 		return err
 	}
 	var envelope struct {
-		Error *apiError `json:"error"`
+		Error  *apiError `json:"error"`
+		Detail *apiError `json:"detail"` // TypeSafe hatayı burada bildirir
 	}
 	jsonErr := json.Unmarshal(raw, &envelope)
 	if res.StatusCode >= 300 || envelope.Error != nil {
@@ -235,6 +244,8 @@ func call(ctx context.Context, ep Endpoint, method, path string, body, out any) 
 		msg := http.StatusText(status)
 		if envelope.Error != nil && envelope.Error.Message != "" {
 			msg = envelope.Error.Message
+		} else if envelope.Detail != nil && envelope.Detail.Message != "" {
+			msg = envelope.Detail.Message
 		}
 		after, _ := strconv.Atoi(res.Header.Get("Retry-After"))
 		return &Error{status, truncate(msg, 300), time.Duration(after) * time.Second}

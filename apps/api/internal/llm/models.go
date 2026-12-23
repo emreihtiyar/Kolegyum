@@ -53,12 +53,18 @@ func ListModels(ctx context.Context, ep Endpoint, kind string) ([]ModelInfo, err
 	models := []ModelInfo{}
 	for _, path := range paths {
 		var out struct {
-			Data []rawModel `json:"data"`
+			Data   []rawModel       `json:"data"`
+			Models []systemOneModel `json:"models"`
 		}
 		if err := call(ctx, ep, "GET", path, nil, &out); err != nil {
 			return nil, err
 		}
-		if out.Data == nil {
+		for _, m := range out.Models {
+			if m.Name != "" && m.ReleaseDate != "" {
+				models = append(models, ModelInfo{ID: m.Name, Name: m.Name, Kind: model.KindDecision})
+			}
+		}
+		if out.Data == nil && len(models) == 0 {
 			return nil, &Error{Status: http.StatusUnsupportedMediaType, Message: "model listesi bulunamadı"}
 		}
 		for _, m := range out.Data {
@@ -86,6 +92,13 @@ func Diagnose(err error) (status, message string) {
 		return StatusUnreachable, e.Error()
 	}
 	return StatusUnsupported, "Adres cevap verdi ama desteklenen bir model listesi döndürmedi. Base URL'yi kontrol et (çoğu zaman /v1 ile biter) veya modelleri elle ekle."
+}
+
+// systemOneModel TypeSafe'in liste biçimidir: {"models": [{"name", "description", "release_date"}]}.
+// Bu listede yalnızca karar modelleri bulunur.
+type systemOneModel struct {
+	Name        string `json:"name"`
+	ReleaseDate string `json:"release_date"`
 }
 
 type rawModel struct {
