@@ -2,9 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 export type ModelRef = { provider_id: string; model_id: string; provider_name?: string }
 export type ModelKind = 'chat' | 'decision'
-export type Tool = 'web_search' | 'read_page'
 export type McpRef = { id: string; name?: string }
-export type Agent = { name: string; prompt: string; model: ModelRef | null; tools: Tool[]; mcp?: McpRef[] }
+export type Agent = { name: string; prompt: string; model: ModelRef | null; tools: string[]; mcp?: McpRef[] }
 export type Juror = { name: string; kind: ModelKind; model: ModelRef | null; prompt: string }
 export type Auditor = { kind: ModelKind; model: ModelRef | null; prompt: string; accept_limit: number }
 export type Jury = { members: Juror[]; auditor: Auditor }
@@ -80,6 +79,22 @@ export type McpServer = {
 }
 export const openTools = (s: McpServer) => s.tools.filter((t) => t.enabled)
 export type ToolCall = { id: string; server: string; tool: string; arguments: string; result: string; failed: boolean }
+
+/** Sunucuda kod olarak tanımlı araç ve kullanıcının ayarları */
+export type Tool = {
+  id: string
+  name: string
+  description: string
+  limit: number
+  key: { label: string; hint: string; url: string } | null
+  options: { id: string; label: string; hint: string; choices: { value: string; label: string }[] }[]
+  search_model: boolean
+  ready: boolean
+  values: Record<string, string>
+  secret_hint: string
+  status: 'unknown' | 'ok' | 'bad_key' | 'no_credit' | 'error'
+  status_message: string
+}
 
 export type TeamTemplate = {
   id: string
@@ -242,6 +257,7 @@ export const useMeta = () => useQuery({ ...query<{ encryption_ready: boolean }>(
 export const useProviders = () => useQuery(query<Provider[]>(['providers'], '/providers'))
 export const useModels = () => useQuery({ ...query<Model[]>(['models'], '/models'), staleTime: 60_000 })
 export const useMcp = () => useQuery(query<McpServer[]>(['mcp'], '/mcp'))
+export const useTools = () => useQuery(query<Tool[]>(['tools'], '/tools'))
 export const useTeamTemplates = () => useQuery(query<TeamTemplate[]>(['team-templates'], '/team-templates'))
 export const useDebateTemplates = () => useQuery(query<DebateTemplate[]>(['debate-templates'], '/debate-templates'))
 export const useJury = () => useQuery(query<Jury>(['jury'], '/jury'))

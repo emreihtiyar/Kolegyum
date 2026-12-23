@@ -47,9 +47,28 @@ Kontroller (`make db` açıkken): `make -j2 test`. SQL sorguları değişince: `
 
 Aynı komut sahte MCP sunucuları da açar: `http://localhost:8082/mcp` (giriş istemez), `/sse` (eski taşıma biçimi), `/mcp-token` (token: `mcp-deneme-1234`) ve `/mcp-oauth` (OAuth; izni kendiliğinden verir).
 
+`make api` Jina aramalarını da sahte servise yollar. Anahtarlar: `jina_deneme-1234` (çalışır), `jina_bakiyesiz` (bakiye yok); diğerleri reddedilir. Gerçek Jina ile denemek için: `make api JINA_URL=`
+
+## Araçlar
+
+**MCP ve Araçlar** sekmesindeki **Araçlar** bölümü, uygulamayla gelen araçları ve ayarlarını gösterir. Hangi agent'ın hangi aracı kullanacağı **Takım Şablonları**'nda, lider dahil her agent için ayrı seçilir.
+
+| Araç | Gereken |
+|---|---|
+| Web araması | OpenRouter ve **Ayarlar**'da web araması modeli |
+| Web sayfası okuma | Yok |
+| Jina AI araması | [Jina](https://jina.ai) API anahtarı. Aramalar Jina bakiyesinden düşer, münazara maliyetine eklenmez |
+
+### Yeni araç ekleme
+
+1. `apps/api/internal/tools` içinde `Tool` arayüzünü uygulayan bir tür yaz. `Spec` aracın adını, modele verilen tanımını, anahtarını ve ayarlarını bildirir; `Run` aracı çalıştırır. Örnek: `jina.go`.
+2. Türü `tools.go` içindeki `New` listesine ekle.
+
+Ayar ekranı, anahtarın şifrelenmesi, şablondaki seçim ve kaynakların rapora yazılması bu tanımdan çalışır; başka yerde değişiklik gerekmez.
+
 ## MCP
 
-**MCP** sekmesinden uzak MCP sunucuları (Streamable HTTP veya SSE) bağlanır; yerel komutla çalışan sunucular desteklenmez.
+**MCP ve Araçlar** sekmesinden uzak MCP sunucuları (Streamable HTTP veya SSE) bağlanır; yerel komutla çalışan sunucular desteklenmez.
 
 1. Sunucuyu ekle. Kimlik doğrulama olarak token (istenirse özel başlıkla) veya OAuth seçilebilir. OAuth'ta sunucu otomatik istemci kaydını desteklemiyorsa dönüş adresi `https://ALAN-ADIN/api/mcp/callback` olan bir istemci oluşturup kimliğini gir.
 2. Agent'ların kullanacağı araçları aç. Araçlar kapalı gelir; açık araçlar onay sorulmadan çağrılır.
@@ -65,6 +84,7 @@ Her çağrının sonucu saklanır. Raporlar sonuca `mcp://` linkiyle atıf yapar
 | `llm` | OpenRouter ve OpenAI uyumlu istemci |
 | `defaults` | Hazır takım şablonları, jüri ve ayarlar |
 | `httpapi` | REST uçları ve canlı bildirim (SSE) |
+| `tools` | Kodla eklenen araçlar ve ortak arayüzleri |
 | `webpage` | Agent'ların ve denetçinin sayfa okuması; iç ağ adreslerini engeller |
 | `secret` | Token şifreleme |
 
@@ -81,7 +101,7 @@ Tamamlanan her iş veritabanına yazılır. Sunucu yeniden başlarsa münazara k
    ENCRYPTION_KEY=<en az 32 karakter>
    BASIC_AUTH=<kullanici:parola>
    ```
-   - `ENCRYPTION_KEY` sağlayıcı token'larını ve MCP giriş bilgilerini şifreler. `openssl rand -base64 32` ile üret ve sakla: değişirse token'ların yeniden girilmesi gerekir.
+   - `ENCRYPTION_KEY` sağlayıcı token'larını, araç anahtarlarını ve MCP giriş bilgilerini şifreler. `openssl rand -base64 32` ile üret ve sakla: değişirse token'ların yeniden girilmesi gerekir.
    - `BASIC_AUTH` bütün siteyi parolayla korur. Uygulamada giriş ekranı olmadığı için bunu boş bırakırsan adresi bilen herkes senin bakiyenle münazara başlatabilir. Parolada `$` kullanma; Compose onu değişken sanar.
 5. **Domains** sekmesinde alan adını ekle. Servis: `kolegyum-web`, port: `80`, HTTPS açık. API'ye alan adı verme.
 6. **Deploy**'a bas. `https://alan-adin/api/health` adresi `{"database":"ok","status":"ok"}` döndürmeli.

@@ -18,6 +18,7 @@ import (
 	"kolegyum/internal/model"
 	"kolegyum/internal/secret"
 	"kolegyum/internal/store"
+	"kolegyum/internal/tools"
 	"kolegyum/internal/webpage"
 )
 
@@ -26,6 +27,7 @@ type Engine struct {
 	q     *store.Queries
 	box   secret.Box
 	pages *webpage.Reader
+	kit   tools.Set
 	mcp   *mcp.Manager
 	hub   *Hub
 	slots chan struct{} // aynı anda açık model çağrısı sayısını sınırlar
@@ -43,8 +45,8 @@ const (
 	leaderLock = 7_301_946_112
 )
 
-func New(pool *pgxpool.Pool, box secret.Box, pages *webpage.Reader, servers *mcp.Manager, hub *Hub) *Engine {
-	return &Engine{pool: pool, q: store.New(pool), box: box, pages: pages, mcp: servers, hub: hub,
+func New(pool *pgxpool.Pool, box secret.Box, pages *webpage.Reader, kit tools.Set, servers *mcp.Manager, hub *Hub) *Engine {
+	return &Engine{pool: pool, q: store.New(pool), box: box, pages: pages, kit: kit, mcp: servers, hub: hub,
 		slots: make(chan struct{}, parallelCalls), running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1)}
 }
 

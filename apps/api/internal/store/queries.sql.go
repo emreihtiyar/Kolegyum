@@ -617,6 +617,23 @@ func (q *Queries) DeleteTeamTemplate(ctx context.Context, arg DeleteTeamTemplate
 	return result.RowsAffected(), nil
 }
 
+const deleteToolSettings = `-- name: DeleteToolSettings :execrows
+DELETE FROM tool_settings WHERE user_id = $1 AND tool = $2
+`
+
+type DeleteToolSettingsParams struct {
+	UserID string `json:"user_id"`
+	Tool   string `json:"tool"`
+}
+
+func (q *Queries) DeleteToolSettings(ctx context.Context, arg DeleteToolSettingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteToolSettings, arg.UserID, arg.Tool)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const enableMCPTools = `-- name: EnableMCPTools :one
 UPDATE mcp_servers SET tools = (
     SELECT coalesce(jsonb_agg(t || jsonb_build_object('enabled', t ->> 'name' = ANY ($3::text[])) ORDER BY n), '[]')
@@ -1036,6 +1053,30 @@ func (q *Queries) GetToolCall(ctx context.Context, arg GetToolCallParams) (ToolC
 		&i.Result,
 		&i.Failed,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getToolSettings = `-- name: GetToolSettings :one
+SELECT user_id, tool, options, secret_enc, secret_hint, status, status_message FROM tool_settings WHERE user_id = $1 AND tool = $2
+`
+
+type GetToolSettingsParams struct {
+	UserID string `json:"user_id"`
+	Tool   string `json:"tool"`
+}
+
+func (q *Queries) GetToolSettings(ctx context.Context, arg GetToolSettingsParams) (ToolSetting, error) {
+	row := q.db.QueryRow(ctx, getToolSettings, arg.UserID, arg.Tool)
+	var i ToolSetting
+	err := row.Scan(
+		&i.UserID,
+		&i.Tool,
+		&i.Options,
+		&i.SecretEnc,
+		&i.SecretHint,
+		&i.Status,
+		&i.StatusMessage,
 	)
 	return i, err
 }
@@ -1702,6 +1743,38 @@ func (q *Queries) ListToolCalls(ctx context.Context, id string) ([]ToolCall, err
 	return items, nil
 }
 
+const listToolSettings = `-- name: ListToolSettings :many
+SELECT user_id, tool, options, secret_enc, secret_hint, status, status_message FROM tool_settings WHERE user_id = $1
+`
+
+func (q *Queries) ListToolSettings(ctx context.Context, userID string) ([]ToolSetting, error) {
+	rows, err := q.db.Query(ctx, listToolSettings, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ToolSetting{}
+	for rows.Next() {
+		var i ToolSetting
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Tool,
+			&i.Options,
+			&i.SecretEnc,
+			&i.SecretHint,
+			&i.Status,
+			&i.StatusMessage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockMCPServer = `-- name: LockMCPServer :one
 SELECT id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at FROM mcp_servers WHERE id = $1 FOR UPDATE
 `
@@ -1815,6 +1888,34 @@ type SaveSettingsParams struct {
 
 func (q *Queries) SaveSettings(ctx context.Context, arg SaveSettingsParams) error {
 	_, err := q.db.Exec(ctx, saveSettings, arg.UserID, arg.Settings)
+	return err
+}
+
+const saveToolSettings = `-- name: SaveToolSettings :exec
+INSERT INTO tool_settings (user_id, tool, options, secret_enc, secret_hint, status, status_message) VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (user_id, tool) DO UPDATE SET options = $3, secret_enc = $4, secret_hint = $5, status = $6, status_message = $7
+`
+
+type SaveToolSettingsParams struct {
+	UserID        string            `json:"user_id"`
+	Tool          string            `json:"tool"`
+	Options       map[string]string `json:"options"`
+	SecretEnc     []byte            `json:"-"`
+	SecretHint    string            `json:"secret_hint"`
+	Status        string            `json:"status"`
+	StatusMessage string            `json:"status_message"`
+}
+
+func (q *Queries) SaveToolSettings(ctx context.Context, arg SaveToolSettingsParams) error {
+	_, err := q.db.Exec(ctx, saveToolSettings,
+		arg.UserID,
+		arg.Tool,
+		arg.Options,
+		arg.SecretEnc,
+		arg.SecretHint,
+		arg.Status,
+		arg.StatusMessage,
+	)
 	return err
 }
 
@@ -2034,6 +2135,30 @@ type SetThresholdParams struct {
 
 func (q *Queries) SetThreshold(ctx context.Context, arg SetThresholdParams) error {
 	_, err := q.db.Exec(ctx, setThreshold, arg.ID, arg.Threshold)
+	return err
+}
+
+const setToolStatus = `-- name: SetToolStatus :exec
+UPDATE tool_settings SET status = $3, status_message = $4 WHERE user_id = $1 AND tool = $2 AND secret_enc = $5
+`
+
+type SetToolStatusParams struct {
+	UserID        string `json:"user_id"`
+	Tool          string `json:"tool"`
+	Status        string `json:"status"`
+	StatusMessage string `json:"status_message"`
+	SecretEnc     []byte `json:"-"`
+}
+
+// Bu sırada anahtar değiştirildiyse eski anahtarın sonucu yazılmaz.
+func (q *Queries) SetToolStatus(ctx context.Context, arg SetToolStatusParams) error {
+	_, err := q.db.Exec(ctx, setToolStatus,
+		arg.UserID,
+		arg.Tool,
+		arg.Status,
+		arg.StatusMessage,
+		arg.SecretEnc,
+	)
 	return err
 }
 

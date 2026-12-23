@@ -19,6 +19,7 @@ import (
 	"kolegyum/internal/mcp"
 	"kolegyum/internal/secret"
 	"kolegyum/internal/store"
+	"kolegyum/internal/tools"
 )
 
 // Pinger veritabanının ayakta olup olmadığını söyler.
@@ -31,6 +32,7 @@ type Deps struct {
 	Pool    *pgxpool.Pool
 	Box     secret.Box
 	Engine  *engine.Engine
+	Tools   tools.Set
 	MCP     *mcp.Manager
 	Hub     *engine.Hub
 	Closing <-chan struct{} // sunucu kapanırken canlı bağlantılar beklenmeden kesilir
@@ -83,6 +85,12 @@ func New(d Deps) http.Handler {
 		put("/mcp/{id}/tools", a.saveMCPTools)
 		get("/mcp/{id}/usage", a.mcpUsage)
 		get("/mcp/callback", a.mcpCallback)
+
+		get("/tools", a.listTools)
+		put("/tools/{id}", a.saveTool)
+		del("/tools/{id}", a.resetTool)
+		post("/tools/{id}/test", a.testTool)
+		get("/tools/{id}/usage", a.toolUsage)
 
 		get("/team-templates", a.listTeamTemplates)
 		post("/team-templates", a.createTeamTemplate)

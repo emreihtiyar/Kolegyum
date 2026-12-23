@@ -168,10 +168,10 @@ func (r *round) plan(ctx context.Context, team int) (*model.Plan, error) {
 			return output{}, ctx.Err()
 		}
 		if err != nil { // hazırlık isteğe bağlıdır; plan onsuz da yapılabilir
-			slog.Warn("lider MCP'den not toplayamadı", "debate", r.d.ID, "team", team, "error", err)
+			slog.Warn("lider araçlarıyla not toplayamadı", "debate", r.d.ID, "team", team, "error", err)
 		}
 		w.activity(ctx, "Görevleri dağıtıyor")
-		user := r.briefing(team) + section("MCP araçlarıyla topladığın notlar", notes) + "\n" + fmt.Sprintf(planTask, extra, strings.Join(names, "\n"))
+		user := r.briefing(team) + section("Araçlarınla topladığın notlar", notes) + "\n" + fmt.Sprintf(planTask, extra, strings.Join(names, "\n"))
 		var plan model.Plan
 		err = r.askJSON(ctx, w.target, r.system(team, *setup.Leader), user, planSchema, func(text string) error {
 			plan = model.Plan{}
@@ -203,7 +203,7 @@ func (r *round) plan(ctx context.Context, team int) (*model.Plan, error) {
 	return res.Plan, nil
 }
 
-// leaderNotes liderin plan yapmadan önce MCP araçlarıyla bilgi toplamasını sağlar. Aracı yoksa
+// leaderNotes liderin plan yapmadan önce araçlarıyla bilgi toplamasını sağlar. Aracı yoksa
 // model çağrısı yapmaz.
 func (r *round) leaderNotes(ctx context.Context, w *worker, team int) (string, error) {
 	leader := *r.setup.Teams[team].Leader

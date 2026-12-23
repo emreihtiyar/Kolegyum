@@ -2,6 +2,8 @@
 DEV_DB = postgres://kolegyum:kolegyum@$(1)/kolegyum?sslmode=disable
 # Yalnızca yerel veritabanındaki token'ları şifreler; canlıda kullanma.
 DEV_KEY = yerel-gelistirme-anahtari-canlida-kullanma
+# Jina aramaları yerelde sahte servise gider. Gerçeğini denemek için: make api JINA_URL=
+JINA_URL = http://localhost:8082/jina
 COMPOSE = DATABASE_URL="$(call DEV_DB,dev-db:5432)" ENCRYPTION_KEY="$(DEV_KEY)" docker compose -p kolegyum-dev -f docker-compose.yml -f compose.dev.yaml
 
 up: ## Canlıdaki imajları yerelde çalıştırır: http://localhost:8080
@@ -14,7 +16,7 @@ db: ## Yalnızca veritabanı (geliştirme için)
 	$(COMPOSE) up -d --wait dev-db
 
 api: ## http://localhost:8081
-	cd apps/api && PORT=8081 ALLOW_PRIVATE_PAGES=true ENCRYPTION_KEY="$(DEV_KEY)" DATABASE_URL="$(call DEV_DB,localhost:5434)" go run ./cmd/server
+	cd apps/api && PORT=8081 ALLOW_PRIVATE_PAGES=true JINA_URL=$(JINA_URL) ENCRYPTION_KEY="$(DEV_KEY)" DATABASE_URL="$(call DEV_DB,localhost:5434)" go run ./cmd/server
 
 web: ## http://localhost:5173
 	cd apps/web && npm run dev

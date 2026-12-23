@@ -9,7 +9,7 @@ const nav: { to: string; label: string; short: string; icon: LucideIcon }[] = [
   { to: '/takim-sablonlari', label: 'Takım Şablonları', short: 'Takım', icon: Folder },
   { to: '/juri', label: 'Jüri ve Denetçi', short: 'Jüri', icon: Scale },
   { to: '/saglayicilar', label: 'Sağlayıcılar', short: 'Sağlayıcı', icon: Server },
-  { to: '/mcp', label: 'MCP', short: 'MCP', icon: Plug },
+  { to: '/mcp', label: 'MCP ve Araçlar', short: 'Araçlar', icon: Plug },
   { to: '/ayarlar', label: 'Ayarlar', short: 'Ayarlar', icon: SlidersHorizontal },
 ]
 

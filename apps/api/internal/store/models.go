@@ -181,6 +181,16 @@ type ToolCall struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type ToolSetting struct {
+	UserID        string            `json:"user_id"`
+	Tool          string            `json:"tool"`
+	Options       map[string]string `json:"options"`
+	SecretEnc     []byte            `json:"-"`
+	SecretHint    string            `json:"secret_hint"`
+	Status        string            `json:"status"`
+	StatusMessage string            `json:"status_message"`
+}
+
 type User struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`

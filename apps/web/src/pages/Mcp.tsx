@@ -5,7 +5,8 @@ import { useSearchParams } from 'react-router'
 import { api, fieldErrors, openTools, useMcp, useMeta, useSave, type McpServer } from '../api'
 import { date } from '../format'
 import { Header } from '../Layout'
-import { Badge, Button, Confirm, Dialog, Empty, ErrorNotice, Field, Input, Loaded, Menu, Notice, Select, Switch, type Tone } from '../ui'
+import { Badge, Button, Confirm, Dialog, Empty, ErrorNotice, Field, Input, Loaded, Menu, Notice, Section, Select, Switch, type Tone } from '../ui'
+import { ToolsSection } from './Tools'
 
 const auths: Record<McpServer['auth'], string> = { none: 'Gerekmiyor', token: 'Token veya API anahtarı', oauth: 'Hesapla giriş (OAuth)' }
 export const mcpStatuses: Record<McpServer['status'], { text: string; tone: Tone }> = {
@@ -38,45 +39,50 @@ export function Mcp() {
   )
   return (
     <>
-      <Header title="MCP" />
-      <div className="space-y-6">
-        {meta.data?.encryption_ready === false && (
-          <Notice>
-            Sunucuda <code>ENCRYPTION_KEY</code> tanımlı olmadığı için yalnızca giriş istemeyen MCP sunucuları eklenebilir.
-          </Notice>
-        )}
-        {failed && <Notice tone="danger">Giriş tamamlanamadı: {failed}</Notice>}
-        <ErrorNotice error={login.error} />
-        <Loaded query={query}>
-          {(list) =>
-            list.length === 0 ? (
-              <Empty title="MCP sunucusu ekle" action={add}>
-                MCP, agent’lara dış araçlar verir: notlarında arama yapmak, bir veritabanını okumak gibi. Sunucuyu burada bağla, sonra takım şablonunda hangi agent’ın kullanacağını seç.
-              </Empty>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="max-w-xl text-ink-2">Agent’lar yalnızca açtığın araçları kullanır. Hangi agent’ın hangi sunucuyu kullanacağını takım şablonunda seçersin.</p>
-                  {add}
-                </div>
-                <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {list.map((s) => (
-                    <ServerCard
-                      key={s.id}
-                      server={s}
-                      loggingIn={login.isPending && login.variables === s.id}
-                      onLogin={() => login.mutate(s.id)}
-                      onTools={() => setShowing(s.id)}
-                      onEdit={() => setEditing(s)}
-                      onDelete={() => setDeleting(s)}
-                    />
-                  ))}
-                </ul>
-              </>
-            )
-          }
-        </Loaded>
-        <p className="text-sm text-ink-2">Yalnızca http(s) adresi olan uzak sunucular bağlanır. Uygulama sunucuda çalıştığı için “localhost” senin bilgisayarını göstermez.</p>
+      <Header title="MCP ve Araçlar" />
+      <div className="space-y-12">
+        <Section title="MCP sunucuları">
+          <div className="space-y-6">
+            {meta.data?.encryption_ready === false && (
+              <Notice>
+                Sunucuda <code>ENCRYPTION_KEY</code> tanımlı olmadığı için yalnızca giriş istemeyen MCP sunucuları eklenebilir.
+              </Notice>
+            )}
+            {failed && <Notice tone="danger">Giriş tamamlanamadı: {failed}</Notice>}
+            <ErrorNotice error={login.error} />
+            <Loaded query={query}>
+              {(list) =>
+                list.length === 0 ? (
+                  <Empty title="MCP sunucusu ekle" action={add}>
+                    MCP, agent’lara dış araçlar verir: notlarında arama yapmak, bir veritabanını okumak gibi. Sunucuyu burada bağla, sonra takım şablonunda hangi agent’ın kullanacağını seç.
+                  </Empty>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="max-w-xl text-ink-2">Agent’lar yalnızca açtığın araçları kullanır. Hangi agent’ın hangi sunucuyu kullanacağını takım şablonunda seçersin.</p>
+                      {add}
+                    </div>
+                    <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      {list.map((s) => (
+                        <ServerCard
+                          key={s.id}
+                          server={s}
+                          loggingIn={login.isPending && login.variables === s.id}
+                          onLogin={() => login.mutate(s.id)}
+                          onTools={() => setShowing(s.id)}
+                          onEdit={() => setEditing(s)}
+                          onDelete={() => setDeleting(s)}
+                        />
+                      ))}
+                    </ul>
+                  </>
+                )
+              }
+            </Loaded>
+            <p className="text-sm text-ink-2">Yalnızca http(s) adresi olan uzak sunucular bağlanır. Uygulama sunucuda çalıştığı için “localhost” senin bilgisayarını göstermez.</p>
+          </div>
+        </Section>
+        <ToolsSection />
       </div>
       {editing && (
         <ServerDialog
@@ -114,7 +120,7 @@ function ServerCard({ server: s, loggingIn, onLogin, onTools, onEdit, onDelete }
     <li className="card flex min-w-0 flex-col gap-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-bold">{s.name}</h2>
+          <h3 className="truncate text-lg font-bold">{s.name}</h3>
           <p className="truncate text-sm text-ink-2" title={s.url}>
             {s.url}
           </p>

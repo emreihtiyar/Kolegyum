@@ -218,13 +218,18 @@ func (a *api) mcpCallback(w http.ResponseWriter, r *http.Request) error {
 // mcpUsage sunucuyu kullanan agent'ları listeler; silme onayında gösterilir.
 func (a *api) mcpUsage(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
-	uses := func(agent model.Agent) bool {
+	places, err := a.agentUsage(r, func(agent model.Agent) bool {
 		return slices.ContainsFunc(agent.MCP, func(ref model.MCPRef) bool { return ref.ID == id })
-	}
+	})
+	return respond(w, places, err)
+}
+
+// agentUsage koşula uyan agent'ların bulunduğu şablonları ve süren münazaraları listeler.
+func (a *api) agentUsage(r *http.Request, uses func(model.Agent) bool) ([]string, error) {
 	places := []string{}
 	templates, err := a.q.ListTeamTemplates(r.Context(), userOf(r))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, t := range templates {
 		for _, agent := range append([]model.Agent{t.Leader}, t.Agents...) {
@@ -235,7 +240,7 @@ func (a *api) mcpUsage(w http.ResponseWriter, r *http.Request) error {
 	}
 	running, err := a.q.ListRunningDebates(r.Context())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, d := range running {
 		if d.UserID == userOf(r) && slices.ContainsFunc(d.Setup.Teams, func(t model.TeamSetup) bool {
@@ -244,7 +249,7 @@ func (a *api) mcpUsage(w http.ResponseWriter, r *http.Request) error {
 			places = append(places, "Süren münazara: "+d.Topic)
 		}
 	}
-	return respond(w, places, nil)
+	return places, nil
 }
 
 func (a *api) getToolCall(w http.ResponseWriter, r *http.Request) error {

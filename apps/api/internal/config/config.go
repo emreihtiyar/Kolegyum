@@ -10,6 +10,7 @@ type Config struct {
 	Port              string
 	EncryptionKey     string // sağlayıcı token'larını şifreler
 	AllowPrivatePages bool   // yalnızca yerel deneme: agent'lar localhost sayfalarını okuyabilir
+	JinaURL           string // yalnızca yerel deneme: Jina yerine sahte servis; boşsa gerçek servis
 }
 
 func Load() (Config, error) {
@@ -18,6 +19,7 @@ func Load() (Config, error) {
 		Port:              os.Getenv("PORT"),
 		EncryptionKey:     os.Getenv("ENCRYPTION_KEY"),
 		AllowPrivatePages: os.Getenv("ALLOW_PRIVATE_PAGES") == "true",
+		JinaURL:           os.Getenv("JINA_URL"),
 	}
 	if c.DatabaseURL == "" {
 		return c, errors.New("DATABASE_URL tanımlı değil")

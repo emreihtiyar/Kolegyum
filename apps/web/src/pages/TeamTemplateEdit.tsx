@@ -1,11 +1,12 @@
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Maximize2, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, fieldErrors, openTools, useMcp, useSave, useTeamTemplates, type Agent, type TeamTemplate, type Tool } from '../api'
+import { api, fieldErrors, openTools, useMcp, useSave, useTeamTemplates, useTools, type Agent, type TeamTemplate } from '../api'
 import { Header } from '../Layout'
 import { ModelPicker } from '../ModelPicker'
 import { ActionBar, Button, Checkbox, Dialog, ErrorNotice, Field, IconButton, Input, Loaded, Notice, Section, showFirstError, Textarea, UnsavedGuard } from '../ui'
 import { mcpStatuses } from './Mcp'
+import { toolStatus } from './Tools'
 
 type Draft = Omit<TeamTemplate, 'id'>
 
@@ -137,8 +138,6 @@ function TemplateForm({ id, saved }: { id: string | null; saved: Draft }) {
   )
 }
 
-const tools: Record<Tool, string> = { web_search: 'Web araması', read_page: 'Web sayfası okuma' }
-
 function AgentFields({ agent: a, onChange, errors, path, leader, actions }: { agent: Agent; onChange: (a: Agent) => void; errors: Record<string, string>; path: string; leader?: boolean; actions?: React.ReactNode }) {
   return (
     <div className="card space-y-5">
@@ -157,24 +156,35 @@ function AgentFields({ agent: a, onChange, errors, path, leader, actions }: { ag
         </Field>
       </div>
       <PromptEditor value={a.prompt} onChange={(prompt) => onChange({ ...a, prompt })} error={errors[`${path}.prompt`]} />
-      {!leader && (
-        <fieldset>
-          <legend className="mb-1 font-semibold">Araçlar</legend>
-          <div className="flex flex-wrap gap-x-6">
-            {(Object.keys(tools) as Tool[]).map((tool) => (
-              <Checkbox key={tool} checked={a.tools.includes(tool)} onChange={(on) => onChange({ ...a, tools: on ? [...a.tools, tool] : a.tools.filter((x) => x !== tool) })}>
-                {tools[tool]}
-              </Checkbox>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <McpFields agent={a} onChange={onChange} leader={leader} />
+      <ToolFields agent={a} onChange={onChange} leader={leader} />
+      <McpFields agent={a} onChange={onChange} />
     </div>
   )
 }
 
-function McpFields({ agent: a, onChange, leader }: { agent: Agent; onChange: (a: Agent) => void; leader?: boolean }) {
+function ToolFields({ agent: a, onChange, leader }: { agent: Agent; onChange: (a: Agent) => void; leader?: boolean }) {
+  const { data: tools, error } = useTools()
+  return (
+    <fieldset>
+      <legend className="mb-1 font-semibold">Araçlar</legend>
+      <ErrorNotice error={error} />
+      <div className="flex flex-wrap gap-x-6">
+        {tools?.map((t) => (
+          <Checkbox key={t.id} checked={a.tools.includes(t.id)} onChange={(on) => onChange({ ...a, tools: on ? [...a.tools, t.id] : a.tools.filter((x) => x !== t.id) })}>
+            <span>
+              {t.name} {!t.ready && <span className="text-sm text-warning">({toolStatus(t).text.toLocaleLowerCase('tr')})</span>}
+            </span>
+          </Checkbox>
+        ))}
+      </div>
+      {leader && (a.tools.length > 0 || !!a.mcp?.length) && (
+        <p className="mt-1 text-sm text-ink-2">Lider araçlarını plan yapmadan önce ve sunumu yazarken kullanır; her tur bir model çağrısı eklenir.</p>
+      )}
+    </fieldset>
+  )
+}
+
+function McpFields({ agent: a, onChange }: { agent: Agent; onChange: (a: Agent) => void }) {
   const { data: servers, error } = useMcp()
   const used = a.mcp ?? []
   return (
@@ -185,7 +195,7 @@ function McpFields({ agent: a, onChange, leader }: { agent: Agent; onChange: (a:
         <p className="text-sm text-ink-2">
           Bağlı sunucu yok.{' '}
           <Link to="/mcp" className="font-semibold underline underline-offset-2">
-            MCP sekmesinden ekle
+            MCP ve Araçlar sekmesinden ekle
           </Link>
         </p>
       )}
@@ -203,7 +213,6 @@ function McpFields({ agent: a, onChange, leader }: { agent: Agent; onChange: (a:
               </Checkbox>
             ))}
           </div>
-          {leader && used.length > 0 && <p className="mt-1 text-sm text-ink-2">Lider bu araçları plan yapmadan önce ve sunumu yazarken kullanır; her tur bir model çağrısı eklenir.</p>}
         </>
       )}
     </fieldset>

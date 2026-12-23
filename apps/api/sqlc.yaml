@@ -22,6 +22,8 @@ sql:
           - { column: providers.token_enc, go_type: { type: "[]byte" }, go_struct_tag: 'json:"-"' }
           - { column: mcp_servers.secret_enc, go_type: { type: "[]byte" }, go_struct_tag: 'json:"-"' }
           - { column: mcp_servers.grant_enc, go_type: { type: "[]byte" }, go_struct_tag: 'json:"-"' }
+          - { column: tool_settings.secret_enc, go_type: { type: "[]byte" }, go_struct_tag: 'json:"-"' }
+          - { column: tool_settings.options, go_type: { type: "map[string]string" } }
           - { column: mcp_servers.tools, go_type: { import: kolegyum/internal/model, type: MCPTool, slice: true } }
           - { column: team_templates.model, go_type: { import: kolegyum/internal/model, type: ModelRef, pointer: true } }
           - { column: team_templates.leader, go_type: { import: kolegyum/internal/model, type: Agent } }

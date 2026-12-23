@@ -14,6 +14,7 @@ import {
   useSave,
   useSettings,
   useTeamTemplates,
+  useTools,
   type DebateTemplate,
   type FieldErrors,
   type Jury,
@@ -33,18 +34,21 @@ import { JuryFields } from './JuryFields'
 
 const draftKey = 'yeni-munazara'
 
-/** Seçilen şablonun kullandığı MCP sunucularından biri şu an çalışmayacaksa başlatmadan önce uyarır. */
-function McpWarning({ template }: { template: TeamTemplate }) {
-  const servers = useMcp().data
-  if (!servers) return null
-  const used = new Set([template.leader, ...template.agents].flatMap((a) => a.mcp ?? []).map((x) => x.id))
-  const broken = servers.filter((s) => used.has(s.id) && (s.status !== 'ok' || openTools(s).length === 0))
+/** Seçilen şablondaki araçlardan veya MCP sunucularından biri şu an çalışmayacaksa başlatmadan önce uyarır. */
+function ToolWarning({ template }: { template: TeamTemplate }) {
+  const servers = useMcp().data ?? []
+  const tools = useTools().data ?? []
+  const agents = [template.leader, ...template.agents]
+  const broken = [
+    ...tools.filter((t) => !t.ready && agents.some((a) => a.tools.includes(t.id))),
+    ...servers.filter((s) => (s.status !== 'ok' || openTools(s).length === 0) && agents.some((a) => a.mcp?.some((x) => x.id === s.id))),
+  ]
   if (broken.length === 0) return null
   return (
     <Notice>
-      Bu şablondaki agent’lar şu MCP sunucularını şu an kullanamaz: {broken.map((s) => s.name).join(', ')}.{' '}
+      Bu şablondaki agent’lar şunları şu an kullanamaz: {broken.map((x) => x.name).join(', ')}.{' '}
       <Link to="/mcp" className="font-semibold underline underline-offset-2">
-        MCP sekmesini aç
+        MCP ve Araçlar’ı aç
       </Link>
     </Notice>
   )
@@ -189,14 +193,6 @@ function DebateForm({ source, template, settings, jury, models, templates }: { s
   return (
     <div className="space-y-12">
       {template && <Notice tone="info">“{template.name}” şablonuyla dolduruldu.</Notice>}
-      {!settings.search_model && (
-        <Notice>
-          Web araması modeli seçilmediği için agent’lar arama yapamayacak.{' '}
-          <Link to="/ayarlar" className="font-semibold underline">
-            Ayarlar’dan seç
-          </Link>
-        </Notice>
-      )}
 
       <Section title="Konu">
         <div className="max-w-3xl space-y-6">
@@ -261,7 +257,7 @@ function DebateForm({ source, template, settings, jury, models, templates }: { s
                       ))}
                     </Select>
                   </Field>
-                  {chosen && <McpWarning template={chosen} />}
+                  {chosen && <ToolWarning template={chosen} />}
                   {perTeam ? (
                     <Field label="Model" error={errors[`${field}.model`]}>
                       <ModelPicker kind="chat" needsTools value={t.model} onChange={(model) => setTeam(i, { model })} empty="Ortak modeli kullanır" label={`${t.name} modeli`} />

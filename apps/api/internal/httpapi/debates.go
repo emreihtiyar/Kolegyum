@@ -304,6 +304,22 @@ func (a *api) getReport(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if run.Kind == "presentation" {
+		// Liderin plan öncesi hazırlığı ayrı bir rapor değildir; sunumda gösterilir.
+		plan, err := a.q.GetRun(r.Context(), store.GetRunParams{DebateID: run.DebateID, Round: run.Round, TeamIdx: run.TeamIdx, Kind: "plan"})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		run.Searches = append(slices.Clone(plan.Searches), run.Searches...)
+		for _, s := range plan.Sources {
+			i := slices.IndexFunc(run.Sources, func(o model.Source) bool { return o.URL == s.URL })
+			if i < 0 {
+				run.Sources = append(run.Sources, s)
+			} else if s.Read {
+				run.Sources[i].Read = true
+			}
+		}
+	}
 	calls, err := a.q.ListToolCalls(r.Context(), run.ID)
 	return respond(w, struct {
 		store.AgentRun

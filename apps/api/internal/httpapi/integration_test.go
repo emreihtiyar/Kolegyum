@@ -9,12 +9,14 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"kolegyum/internal/db"
 	"kolegyum/internal/engine"
@@ -23,6 +25,7 @@ import (
 	"kolegyum/internal/model"
 	"kolegyum/internal/secret"
 	"kolegyum/internal/store"
+	"kolegyum/internal/tools"
 	"kolegyum/internal/webpage"
 )
 
@@ -107,11 +110,13 @@ func TestDebates(t *testing.T) {
 	box, _ := secret.New(strings.Repeat("k", 32))
 	hub := engine.NewHub()
 	servers := mcp.New(pool, box, webpage.NewClient(true))
-	eng := engine.New(pool, box, webpage.New(true), servers, hub)
+	provider := httptest.NewServer(fake.Handler("gizli-token-1234", 5*time.Millisecond))
+	pages := webpage.New(true)
+	kit := tools.New(pages, provider.URL+"/jina")
+	eng := engine.New(pool, box, pages, kit, servers, hub)
 	stopped := make(chan struct{})
 	go func() { eng.Run(ctx); close(stopped) }()
-	provider := httptest.NewServer(fake.Handler("gizli-token-1234", 5*time.Millisecond))
-	server := httptest.NewServer(New(Deps{DB: pool, Pool: pool, Box: box, Engine: eng, MCP: servers, Hub: hub, Closing: ctx.Done()}))
+	server := httptest.NewServer(New(Deps{DB: pool, Pool: pool, Box: box, Engine: eng, Tools: kit, MCP: servers, Hub: hub, Closing: ctx.Done()}))
 	t.Cleanup(func() {
 		cancel()
 		<-stopped
@@ -309,7 +314,121 @@ func TestDebates(t *testing.T) {
 		}
 	})
 
+	t.Run("Araçlar", func(t *testing.T) { testTools(t, c, pool, templates[0], setup, start) })
 	t.Run("MCP", func(t *testing.T) { testMCP(t, c, provider.URL, templates[0], setup, start) })
+}
+
+func testTools(t *testing.T, c client, pool *pgxpool.Pool, template store.TeamTemplate, setup func(string, int) model.Setup, start func(model.Setup) string) {
+	const path = "/tools/jina_search"
+	get := func() (item toolItem) {
+		t.Helper()
+		var list []toolItem
+		c.do("GET", "/tools", nil, &list)
+		if len(list) != 3 {
+			t.Fatalf("araçlar %+v", list)
+		}
+		return list[2]
+	}
+	save := func(secret any, values map[string]string) (item toolItem) {
+		t.Helper()
+		if code := c.do("PUT", path, map[string]any{"secret": secret, "values": values}, &item); code != 200 {
+			t.Fatalf("kaydedilemedi: %d", code)
+		}
+		return item
+	}
+	test := func(want string) {
+		t.Helper()
+		var item toolItem
+		if c.do("POST", path+"/test", nil, &item); item.Status != want {
+			t.Fatalf("deneme %q (%s), beklenen %q", item.Status, item.StatusMessage, want)
+		}
+	}
+
+	if item := get(); item.Ready || item.Values["count"] != "5" || item.Status != "unknown" {
+		t.Fatalf("ayarsız araç %+v", item)
+	}
+	for _, body := range []map[string]any{{"secret": nil}, {"secret": " "}, {"secret": "a\nb"}, {"secret": "x", "values": map[string]string{"count": "99"}}} {
+		if code := c.do("PUT", path, body, nil); code != 422 {
+			t.Fatalf("%v kabul edilmemeli: %d", body, code)
+		}
+	}
+	if code := c.do("POST", path+"/test", nil, nil); code != 409 {
+		t.Fatalf("anahtarsız deneme: %d", code)
+	}
+	if a, b := c.do("PUT", "/tools/read_page", map[string]any{}, nil), c.do("PUT", "/tools/yok", map[string]any{}, nil); a != 409 || b != 404 {
+		t.Fatalf("ayarı olmayan %d, bilinmeyen %d", a, b)
+	}
+	save("yanlış", nil)
+	test("bad_key")
+	if get().Ready {
+		t.Fatal("anahtarı reddedilen araç hazır görünmemeli")
+	}
+	save(fake.JinaEmptyKey, nil)
+	test("no_credit")
+	if item := save(fake.JinaKey, map[string]string{"count": "3"}); item.SecretHint != "••••1234" || !item.Ready || item.Status != "unknown" {
+		t.Fatalf("kayıt %+v", item)
+	}
+	test("ok")
+	if item := save(nil, map[string]string{"count": "3", "content": "full"}); item.Status != "ok" || item.Values["content"] != "full" || item.SecretHint != "••••1234" {
+		t.Fatalf("anahtar korunmalı %+v", item)
+	}
+	var plain bool
+	if err := pool.QueryRow(context.Background(), "SELECT strpos(encode(secret_enc, 'escape'), 'jina_') > 0 FROM tool_settings").Scan(&plain); err != nil || plain {
+		t.Fatalf("anahtar şifrelenmeli: %v", err)
+	}
+
+	// Yalnızca lider ve ilk alt agent Jina kullanır.
+	original := template
+	template.Agents = slices.Clone(template.Agents)
+	template.Agents[0].Tools = []string{"jina_search", "jina_search", "bilinmeyen"}
+	template.Leader.Tools = []string{"jina_search"}
+	var stored store.TeamTemplate
+	if code := c.do("PUT", "/team-templates/"+template.ID, template, &stored); code != 200 || !slices.Equal(stored.Agents[0].Tools, []string{"jina_search"}) {
+		t.Fatalf("şablon %d %+v", code, stored.Agents[0].Tools)
+	}
+	var places []string
+	if c.do("GET", path+"/usage", nil, &places); !slices.Equal(places, []string{"Genel: Takım lideri", "Genel: Araştırmacı"}) {
+		t.Fatalf("kullanım %v", places)
+	}
+	// find ilk takımın 1. turdaki raporunu döndürür.
+	find := func(d detail, kind string) (report store.AgentRun) {
+		t.Helper()
+		for _, run := range d.Runs {
+			if run.Kind == kind && run.TeamIdx == 0 && run.AgentIdx == 0 && run.Round == 1 {
+				c.do("GET", "/reports/"+run.ID, nil, &report)
+				return report
+			}
+		}
+		t.Fatalf("%s yok", kind)
+		return report
+	}
+	debate := func(topic string) detail {
+		t.Helper()
+		d := c.wait(start(setup(topic, 2)), finished)
+		if d.Status != "completed" {
+			t.Fatalf("%s %v", d.Status, d.Error)
+		}
+		return d
+	}
+	d := debate("Jina'lı konu")
+	if run := find(d, "presentation"); !slices.Equal(run.Searches, []string{"planı etkileyecek gelişmeler"}) || len(run.Sources) != 3 {
+		t.Fatalf("liderin araması sunumda görünmeli: %v %+v", run.Searches, run.Sources)
+	}
+	if run := find(d, "research"); len(run.Searches) != 1 || len(run.Sources) != 3 || !run.Sources[0].Read {
+		t.Fatalf("Jina sonucu kaydedilmedi: %v %+v", run.Searches, run.Sources)
+	}
+	// Bakiye biterse münazara sürer, durum ayar ekranına yansır.
+	save(fake.JinaEmptyKey, nil)
+	if run := find(debate("Bakiyesiz konu"), "research"); len(run.Sources) != 0 || get().Status != "no_credit" {
+		t.Fatalf("bakiye bitince %+v, durum %q", run.Sources, get().Status)
+	}
+	if a, b := c.do("DELETE", path, nil, nil), c.do("DELETE", path, nil, nil); a != 204 || b != 404 {
+		t.Fatalf("silme %d %d", a, b)
+	}
+	if run := find(debate("Ayarsız konu"), "research"); len(run.Searches) != 0 {
+		t.Fatalf("ayarsız araç verilmemeli: %v", run.Searches)
+	}
+	c.do("PUT", "/team-templates/"+template.ID, original, nil)
 }
 
 func testMCP(t *testing.T, c client, remote string, template store.TeamTemplate, setup func(string, int) model.Setup, start func(model.Setup) string) {

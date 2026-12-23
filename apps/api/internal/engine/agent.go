@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"kolegyum/internal/llm"
 	"kolegyum/internal/model"
@@ -205,29 +204,4 @@ func echo(raw json.RawMessage) any {
 		}
 	}
 	return msg
-}
-
-func (r *round) search(ctx context.Context, t target, w *worker, query string) string {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	res, err := r.chat(ctx, t, llm.ChatRequest{
-		Messages: []any{llm.User("Web'de tam olarak şunu ara ve bulduğun sonuçları kaynaklarıyla kısaca listele: " + query)},
-		Tools:    []any{map[string]any{"type": "openrouter:web_search", "parameters": map[string]any{"max_results": 6, "max_total_results": 8}}},
-	})
-	if err != nil {
-		return "Arama başarısız oldu: " + err.Error()
-	}
-	var out strings.Builder
-	for _, a := range res.Annotations {
-		c := a.Citation
-		if a.Type != "url_citation" || c.URL == "" || strings.Contains(out.String(), c.URL+"\n") {
-			continue
-		}
-		w.source(c.URL, c.Title, false)
-		fmt.Fprintf(&out, "## %s\n%s\n%s\n\n", c.Title, c.URL, clip(c.Content, 1500))
-	}
-	if out.Len() == 0 {
-		return "Kaynaklı sonuç bulunamadı. Arama modelinin notu: " + clip(res.Content, 2000)
-	}
-	return out.String()
 }

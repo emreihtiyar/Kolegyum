@@ -14,6 +14,7 @@ import (
 	"kolegyum/internal/defaults"
 	"kolegyum/internal/model"
 	"kolegyum/internal/store"
+	"kolegyum/internal/tools"
 )
 
 // Seed kullanıcının ayarı henüz yoksa hazır şablonları, jüriyi ve kuralları ekler.
@@ -61,7 +62,7 @@ type teamTemplateInput struct {
 
 const maxAgents = 10
 
-func (in *teamTemplateInput) validate() error {
+func (in *teamTemplateInput) validate(kit tools.Set) error {
 	var p problems
 	if in.Name = strings.TrimSpace(in.Name); in.Name == "" {
 		p.add("name", "Şablon adı gerekli")
@@ -75,13 +76,13 @@ func (in *teamTemplateInput) validate() error {
 			p.add(field+".prompt", "Prompt gerekli")
 		}
 		agent.Model = clean(agent.Model)
-		tools := []string{}
-		for _, t := range agent.Tools {
-			if t == model.ToolSearch || t == model.ToolRead {
-				tools = append(tools, t)
+		chosen := []string{}
+		for _, id := range agent.Tools {
+			if _, ok := kit.Get(id); ok && !slices.Contains(chosen, id) {
+				chosen = append(chosen, id)
 			}
 		}
-		agent.Tools = tools
+		agent.Tools = chosen
 		servers := []model.MCPRef{}
 		for _, ref := range agent.MCP {
 			if ref = (model.MCPRef{ID: ref.ID}); ref.ID != "" && !slices.Contains(servers, ref) {
@@ -91,7 +92,6 @@ func (in *teamTemplateInput) validate() error {
 		agent.MCP = servers
 	}
 	check("leader", &in.Leader)
-	in.Leader.Tools = []string{} // lider web'de araştırma yapmaz; MCP kullanabilir
 	for i := range in.Agents {
 		check(fmt.Sprintf("agents.%d", i), &in.Agents[i])
 	}
@@ -117,7 +117,7 @@ func (a *api) createTeamTemplate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := in.validate(); err != nil {
+	if err := in.validate(a.Tools); err != nil {
 		return err
 	}
 	t, err := a.q.CreateTeamTemplate(r.Context(), store.CreateTeamTemplateParams{UserID: userOf(r), Name: in.Name, Description: in.Description, Model: in.Model, Leader: in.Leader, Agents: in.Agents})
@@ -129,7 +129,7 @@ func (a *api) updateTeamTemplate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := in.validate(); err != nil {
+	if err := in.validate(a.Tools); err != nil {
 		return err
 	}
 	t, err := a.q.UpdateTeamTemplate(r.Context(), store.UpdateTeamTemplateParams{ID: chi.URLParam(r, "id"), UserID: userOf(r), Name: in.Name, Description: in.Description, Model: in.Model, Leader: in.Leader, Agents: in.Agents})

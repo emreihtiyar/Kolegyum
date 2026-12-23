@@ -306,3 +306,20 @@ SELECT c.* FROM tool_calls c JOIN debates d ON d.id = c.debate_id WHERE c.debate
 SELECT c.* FROM tool_calls c JOIN agent_runs r ON r.id = c.run_id
 WHERE c.debate_id = $1 AND r.team_idx = $2 AND NOT c.failed AND strpos(c.result, sqlc.arg(text)::text) > 0
 ORDER BY c.created_at DESC LIMIT 1;
+
+-- name: ListToolSettings :many
+SELECT * FROM tool_settings WHERE user_id = $1;
+
+-- name: GetToolSettings :one
+SELECT * FROM tool_settings WHERE user_id = $1 AND tool = $2;
+
+-- name: SaveToolSettings :exec
+INSERT INTO tool_settings (user_id, tool, options, secret_enc, secret_hint, status, status_message) VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (user_id, tool) DO UPDATE SET options = $3, secret_enc = $4, secret_hint = $5, status = $6, status_message = $7;
+
+-- name: SetToolStatus :exec
+-- Bu sırada anahtar değiştirildiyse eski anahtarın sonucu yazılmaz.
+UPDATE tool_settings SET status = $3, status_message = $4 WHERE user_id = $1 AND tool = $2 AND secret_enc = $5;
+
+-- name: DeleteToolSettings :execrows
+DELETE FROM tool_settings WHERE user_id = $1 AND tool = $2;

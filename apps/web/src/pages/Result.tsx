@@ -1,7 +1,7 @@
 import { ChevronRight, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { api, useDebate, useSave, type Agent, type Debate } from '../api'
+import { api, useDebate, useSave, useTools, type Agent, type Debate } from '../api'
 import { PercentChart } from '../debate/PercentChart'
 import { RoundView } from '../debate/RoundView'
 import { ScoreBoard } from '../debate/ScoreBoard'
@@ -238,16 +238,24 @@ const Expand = ({ title, hint, children }: { title: string; hint: string; childr
   </details>
 )
 
-const Prompt = ({ agent }: { agent: Pick<Agent, 'name' | 'model' | 'prompt' | 'mcp'> }) => (
-  <div>
-    <p className="flex flex-wrap items-center gap-2 font-semibold">
-      {agent.name} <Badge>{modelName(agent.model)}</Badge>
-      {agent.mcp?.map((s) => (
-        <Badge key={s.id} tone="info">
-          MCP: {s.name}
-        </Badge>
-      ))}
-    </p>
-    <p className="mt-2 rounded-2xl bg-surface-2 p-4 text-sm whitespace-pre-wrap">{agent.prompt}</p>
-  </div>
-)
+function Prompt({ agent }: { agent: Pick<Agent, 'name' | 'model' | 'prompt' | 'mcp'> & { tools?: string[] } }) {
+  const tools = useTools().data
+  return (
+    <div>
+      <p className="flex flex-wrap items-center gap-2 font-semibold">
+        {agent.name} <Badge>{modelName(agent.model)}</Badge>
+        {agent.tools?.map((id) => (
+          <Badge key={id} tone="info">
+            {tools?.find((t) => t.id === id)?.name ?? id}
+          </Badge>
+        ))}
+        {agent.mcp?.map((s) => (
+          <Badge key={s.id} tone="info">
+            MCP: {s.name}
+          </Badge>
+        ))}
+      </p>
+      <p className="mt-2 rounded-2xl bg-surface-2 p-4 text-sm whitespace-pre-wrap">{agent.prompt}</p>
+    </div>
+  )
+}

@@ -88,6 +88,7 @@ func Handler(token string, delay time.Duration) http.Handler {
 <p>Bu sayfa yerel deneme için üretilmiştir. Ekiplerin yüzde 40'ı ilk yıl içinde teslim süresini kısalttığını bildirdi.</p></article></body></html>`, r.PathValue("n"))
 	})
 	addMCP(mux)
+	addJina(mux)
 	return mux
 }
 
@@ -194,9 +195,14 @@ func chat(w http.ResponseWriter, r *http.Request, in request) {
 				used++
 			}
 		}
-		web := slices.ContainsFunc(in.Tools, func(t tool) bool { return t.Function.Name == "web_search" })
-		if web && in.ToolChoice != "none" && used < 2 {
-			name, args := "web_search", `{"query":"yazılım ekiplerinde teslim süresi araştırması"}`
+		search := ""
+		for _, t := range in.Tools {
+			if t.Function.Name == "web_search" || t.Function.Name == "jina_search" {
+				search = t.Function.Name
+			}
+		}
+		if search != "" && in.ToolChoice != "none" && used < 2 {
+			name, args := search, `{"query":"yazılım ekiplerinde teslim süresi araştırması"}`
 			if used == 1 {
 				name, args = "read_page", fmt.Sprintf(`{"url":"%s/sayfa/1"}`, base)
 			}
@@ -214,6 +220,13 @@ func chat(w http.ResponseWriter, r *http.Request, in request) {
 		if call != nil {
 			answer(map[string]any{"content": nil, "tool_calls": []any{call}})
 			return
+		}
+		if source == "" {
+			if slices.ContainsFunc(in.Tools, func(t tool) bool { return t.Function.Name == "jina_search" }) && len(in.Messages) == 2 {
+				answer(map[string]any{"content": nil, "tool_calls": []any{map[string]any{"id": "call_plan", "type": "function", "function": map[string]string{"name": "jina_search", "arguments": `{"query":"planı etkileyecek gelişmeler"}`}}}})
+				return
+			}
+			source = base + "/sayfa/1"
 		}
 		text("Teslim süresi geçen yıl kısaldı [Ekip notları](" + source + ").")
 

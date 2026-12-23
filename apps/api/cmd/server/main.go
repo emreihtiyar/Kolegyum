@@ -16,6 +16,7 @@ import (
 	"kolegyum/internal/httpapi"
 	"kolegyum/internal/mcp"
 	"kolegyum/internal/secret"
+	"kolegyum/internal/tools"
 	"kolegyum/internal/webpage"
 )
 
@@ -52,7 +53,9 @@ func run() error {
 	}
 	hub := engine.NewHub()
 	servers := mcp.New(pool, box, webpage.NewClient(cfg.AllowPrivatePages))
-	eng := engine.New(pool, box, webpage.New(cfg.AllowPrivatePages), servers, hub)
+	pages := webpage.New(cfg.AllowPrivatePages)
+	kit := tools.New(pages, cfg.JinaURL)
+	eng := engine.New(pool, box, pages, kit, servers, hub)
 	engineDone := make(chan struct{})
 	go func() {
 		defer close(engineDone)
@@ -61,7 +64,7 @@ func run() error {
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(httpapi.Deps{DB: pool, Pool: pool, Box: box, Engine: eng, MCP: servers, Hub: hub, Closing: ctx.Done()}),
+		Handler:           httpapi.New(httpapi.Deps{DB: pool, Pool: pool, Box: box, Engine: eng, Tools: kit, MCP: servers, Hub: hub, Closing: ctx.Done()}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	failed := make(chan error, 1)

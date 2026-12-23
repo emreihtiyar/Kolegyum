@@ -17,7 +17,7 @@ function SettingsForm({ saved, defaults }: { saved: Settings; defaults: Settings
   const [draft, setDraft] = useState<Settings | null>(null)
   const s = draft ?? saved
   const set = (change: Partial<Settings>) => setDraft({ ...s, ...change })
-  const save = useSave((body: Settings) => api('PUT', '/settings', body), 'settings')
+  const save = useSave((body: Settings) => api('PUT', '/settings', body), 'settings', 'tools')
   const errors = fieldErrors(save.error)
   const number = (label: string, value: number, onChange: (v: number) => void) => <NumberInput aria-label={label} value={value} onChange={onChange} className="sm:w-28 sm:text-right" />
   return (
@@ -38,7 +38,7 @@ function SettingsForm({ saved, defaults }: { saved: Settings; defaults: Settings
         </div>
         {!s.search_model && (
           <div className="mt-3">
-            <Notice>Web araması modeli seçilmediği için agent'lar arama yapamaz; yalnızca adresini bildikleri sayfaları okuyabilirler.</Notice>
+            <Notice>Model seçilmediği için agent’lar “Web araması” aracını kullanamaz.</Notice>
           </div>
         )}
       </Section>

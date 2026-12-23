@@ -9,19 +9,20 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"kolegyum/internal/llm"
 	"kolegyum/internal/mcp"
 	"kolegyum/internal/model"
 	"kolegyum/internal/store"
+	"kolegyum/internal/tools"
 )
 
 // Bir agent'ın tek işteki araç sınırları.
 const (
-	maxSearches = 6
-	maxReads    = 8
-	maxCalls    = 10 // MCP araçları toplamı
+	maxCalls    = 10 // MCP araçları toplamı; diğer araçların sınırı tools.Spec'tedir
 	maxSteps    = 14
-	pageLimit   = 12000
+	resultLimit = 12000 // MCP sonucu
 )
 
 type tool struct {
@@ -62,23 +63,14 @@ func function(name, description string, parameters any) any {
 	return map[string]any{"type": "function", "function": map[string]any{"name": name, "description": description, "parameters": parameters}}
 }
 
-func text(name, description string) map[string]any {
-	return obj(map[string]any{name: map[string]any{"type": "string", "description": description}})
-}
-
 // toolbox agent'a verilmiş araçları hazırlar. Model araç kullanamıyorsa kutu boştur.
 func (r *round) toolbox(ctx context.Context, w *worker, a model.Agent) *toolbox {
 	b := &toolbox{tools: map[string]tool{}}
 	if supports := w.target.info.SupportsTools; supports != nil && !*supports {
 		return b
 	}
-	for _, name := range a.Tools {
-		switch name {
-		case model.ToolSearch:
-			r.addSearch(ctx, w, b)
-		case model.ToolRead:
-			r.addRead(w, b)
-		}
+	for _, id := range a.Tools {
+		r.addTool(ctx, w, b, id)
 	}
 	calls := 0
 	for _, ref := range a.MCP {
@@ -91,46 +83,91 @@ func (r *round) toolbox(ctx context.Context, w *worker, a model.Agent) *toolbox 
 	return b
 }
 
-func (r *round) addSearch(ctx context.Context, w *worker, b *toolbox) {
-	search, err := Resolve(ctx, r.q, r.box, r.d.UserID, r.setup.SearchModel)
-	if err != nil {
+// addTool kod içinde tanımlı bir aracı ekler. Ayarı eksikse araç verilmez; kullanıcı bunu
+// münazarayı başlatmadan önce görür.
+func (r *round) addTool(ctx context.Context, w *worker, b *toolbox, id string) {
+	t, ok := r.kit.Get(id)
+	if !ok {
 		return
 	}
+	spec := t.Spec()
+	if _, added := b.tools[id]; added {
+		return
+	}
+	var env tools.Env
+	var saved store.ToolSetting
+	if spec.Key != nil || len(spec.Options) > 0 {
+		var err error
+		if saved, err = r.q.GetToolSettings(ctx, store.GetToolSettingsParams{UserID: r.d.UserID, Tool: id}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			slog.Error("araç ayarı okunamadı", "tool", id, "error", err)
+			return
+		}
+		env.Options = spec.Values(saved.Options)
+	}
+	if spec.Key != nil {
+		var err error
+		if env.Secret, err = r.box.Open(saved.SecretEnc); err != nil || env.Secret == "" {
+			return
+		}
+	}
+	if spec.SearchModel {
+		search, err := Resolve(ctx, r.q, r.box, r.d.UserID, r.setup.SearchModel)
+		if err != nil {
+			return
+		}
+		env.Ask = func(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error) {
+			return r.chat(ctx, search, req)
+		}
+	}
+
 	count := 0
-	b.access = append(b.access, fmt.Sprintf("Web araması: en fazla %d.", maxSearches))
-	b.add(model.ToolSearch, tool{function(model.ToolSearch, "Web'de arama yapar; başlık, adres ve alıntı döndürür.", text("query", "Arama sorgusu")), func(ctx context.Context, arguments string) string {
-		var args struct{ Query string }
-		if json.Unmarshal([]byte(arguments), &args) != nil || args.Query == "" {
-			return "Geçersiz araç çağrısı: query gerekli."
+	b.access = append(b.access, strings.TrimSpace(fmt.Sprintf("%s (%s): en fazla %d kez. %s", spec.Name, id, spec.Limit, spec.Guide)))
+	b.add(id, tool{function(id, spec.Prompt, spec.Parameters), func(ctx context.Context, arguments string) string {
+		var args map[string]any
+		_ = json.Unmarshal([]byte(arguments), &args)
+		subject, _ := args[spec.Subject].(string)
+		if strings.TrimSpace(subject) == "" {
+			return "Geçersiz araç çağrısı: " + spec.Subject + " gerekli."
 		}
-		if count++; count > maxSearches {
-			return "Arama hakkın doldu. Elindeki bilgilerle devam et."
+		if count++; count > spec.Limit {
+			return spec.Name + " hakkın doldu. Elindeki bilgilerle devam et."
 		}
-		w.searches = append(w.searches, args.Query)
-		w.activity(ctx, "Web'de arıyor: "+args.Query)
-		return r.search(ctx, search, w, args.Query)
+		if spec.Search {
+			w.searches = append(w.searches, subject)
+		}
+		w.activity(ctx, spec.Activity+": "+subject)
+		result, err := t.Run(ctx, env, args)
+		if spec.Key != nil && ctx.Err() == nil {
+			r.noteStatus(ctx, &saved, err)
+		}
+		if err != nil {
+			return spec.Name + " başarısız oldu: " + err.Error()
+		}
+		for _, s := range result.Sources {
+			w.source(s.URL, s.Title, s.Read)
+		}
+		return result.Text
 	}})
 }
 
-func (r *round) addRead(w *worker, b *toolbox) {
-	count := 0
-	b.access = append(b.access, fmt.Sprintf("Web sayfası okuma: en fazla %d. Önemli iddiaların sayfasını açıp doğrula.", maxReads))
-	b.add(model.ToolRead, tool{function(model.ToolRead, "Bir web sayfasının metnini getirir.", text("url", "Sayfanın tam adresi")), func(ctx context.Context, arguments string) string {
-		var args struct{ URL string }
-		if json.Unmarshal([]byte(arguments), &args) != nil || args.URL == "" {
-			return "Geçersiz araç çağrısı: url gerekli."
+// noteStatus anahtarın artık çalışmadığını (veya yeniden çalıştığını) ayar ekranına yansıtır.
+func (r *round) noteStatus(ctx context.Context, saved *store.ToolSetting, err error) {
+	status, message := tools.StatusOK, ""
+	if err != nil {
+		var e *tools.Error
+		if !errors.As(err, &e) {
+			return // geçici sorun
 		}
-		if count++; count > maxReads {
-			return "Sayfa okuma hakkın doldu. Elindeki bilgilerle devam et."
-		}
-		w.activity(ctx, "Sayfa okuyor: "+args.URL)
-		page, err := r.pages.Read(ctx, args.URL)
-		if err != nil {
-			return "Sayfa okunamadı: " + err.Error()
-		}
-		w.source(args.URL, page.Title, true)
-		return page.Title + "\n\n" + clip(page.Text, pageLimit)
-	}})
+		status, message = e.Status, e.Message
+	}
+	if status == saved.Status {
+		return
+	}
+	saved.Status = status
+	err = r.q.SetToolStatus(ctx, store.SetToolStatusParams{UserID: saved.UserID, Tool: saved.Tool, Status: status, StatusMessage: message, SecretEnc: saved.SecretEnc})
+	if err != nil {
+		slog.Error("araç durumu kaydedilemedi", "tool", saved.Tool, "error", err)
+	}
 }
 
 // ---- MCP
@@ -198,7 +235,7 @@ func (r *round) callMCP(ctx context.Context, w *worker, s *mcpServer, name, argu
 		}
 		result, failed = "Araç çalıştırılamadı: "+err.Error(), true
 	}
-	if result = clip(result, pageLimit); strings.TrimSpace(result) == "" {
+	if result = clip(result, resultLimit); strings.TrimSpace(result) == "" {
 		result = "(boş sonuç)"
 	}
 	id := strings.ToLower(rand.Text()[:10])

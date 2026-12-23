@@ -55,9 +55,9 @@ Takımlar 1-3. adımları **paralel** yürütür. 4. adım tüm takımların sun
 | E8 | Jüri ve Denetçi | Varsayılan jüri kadrosu, prompt'lar ve denetçi |
 | E9 | Sağlayıcılar | Model sağlayıcıları ve model listeleri |
 | E10 | Ayarlar | Varsayılan kurallar |
-| E11 | MCP | Uzak MCP sunucuları ve araçları |
+| E11 | MCP ve Araçlar | Uzak MCP sunucuları ve uygulamayla gelen araçların ayarları |
 
-**Ana menü:** Münazaralar, Takım Şablonları, Jüri ve Denetçi, Sağlayıcılar, MCP, Ayarlar. "Yeni Münazara" tuşuna her ekrandan ulaşılabilmeli. Süren münazara varsa menüde belli olmalı.
+**Ana menü:** Münazaralar, Takım Şablonları, Jüri ve Denetçi, Sağlayıcılar, MCP ve Araçlar, Ayarlar. "Yeni Münazara" tuşuna her ekrandan ulaşılabilmeli. Süren münazara varsa menüde belli olmalı.
 
 **Ana akış:** E1 → E2 → E3 → E5. E4, hem E3 hem E5 içinden açılır.
 
@@ -268,7 +268,7 @@ Yan panel veya ayrı sayfa olabilir. Uzun metin rahat okunmalı.
 **Alt agent'lar** (en az 1)
 - Ekleme, çıkarma, kopyalama, sıralama
 - Her biri için: rol adı, sistem prompt'u, model, kullanabileceği araçlar
-- Araçlar: web araması, web sayfası okuma (yalnızca alt agent'lar)
+- Araçlar: E11'deki araçlardan, lider dahil her agent için ayrı seçilir; ayarı eksik olanın yanında nedeni yazar
 - MCP sunucuları: lider dahil her agent için ayrı seçilir; açık araç sayısı veya bağlantı sorunu yanında yazar
 - Model seçilmezse "takımın modelini kullanır" yazar
 
@@ -341,7 +341,11 @@ Yeni münazaralara dolu gelecek varsayılanlar burada düzenlenir.
 
 ---
 
-## E11. MCP
+## E11. MCP ve Araçlar
+
+İki bölüm: önce MCP sunucuları, altında Araçlar.
+
+### MCP sunucuları
 
 **Liste:** ad, adres, bağlantı durumu, kimlik doğrulama türü, açık ve toplam araç sayısı, son bağlantı zamanı. "Bağlantıyı dene" ve gerekiyorsa "Giriş yap".
 
@@ -355,6 +359,16 @@ Yeni münazaralara dolu gelecek varsayılanlar burada düzenlenir.
 **Silme:** Sunucuyu kullanan agent'lar gösterilir ve onay istenir.
 
 **Raporlarda:** MCP kaynakları web linki yerine agent'ın gönderdiğini ve dönen sonucu gösteren bir pencere açar.
+
+### Araçlar
+
+**Kart:** ad, açıklama, durum (Hazır, Anahtar gerekli, Denenmedi, Çalışıyor, Anahtar reddedildi, Bakiye yetersiz, Hata verdi), maskeli anahtar, seçili ayarlar, agent başına sınır.
+
+**Ayar penceresi:** anahtar ve seçenekler aracın kendi tanımından gelir. Kayıtlı anahtar gösterilmez; "Değiştir" denmedikçe korunur.
+
+**Dene:** aracı bir kez gerçekten çalıştırır; ücret doğurabileceği yazılır.
+
+**Silme:** onay penceresi aracı kullanan agent'ları listeler.
 
 ---
 
