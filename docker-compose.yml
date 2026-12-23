@@ -1,0 +1,35 @@
+# Dokploy bu dosyayı kullanır. Alan adı ve HTTPS, Dokploy'un Domains sekmesinden
+# "app" servisi ve 8080 portu seçilerek verilir; bu yüzden burada port açılmaz.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://kolegyum:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD tanımlı değil}@kolegyum-db:5432/kolegyum?sslmode=disable
+    depends_on:
+      kolegyum-db:
+        condition: service_healthy
+    networks: [internal]
+
+  # Adı bilerek "db" değil: app, Dokploy'un ortak ağına da bağlanır ve oradaki
+  # başka bir projenin "db" servisiyle karışmamalıdır.
+  kolegyum-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kolegyum
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD tanımlı değil}
+      POSTGRES_DB: kolegyum
+    volumes: ["db-data:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kolegyum -d kolegyum"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  db-data:

@@ -1,0 +1,6 @@
+# Yerel geliştirme eki: portları yalnızca bu bilgisayara açar. Makefile kullanır.
+services:
+  app:
+    ports: ["127.0.0.1:8080:8080"]
+  kolegyum-db:
+    ports: ["127.0.0.1:5434:5432"]
