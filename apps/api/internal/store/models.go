@@ -10,6 +10,16 @@ import (
 	"kolegyum/internal/model"
 )
 
+type AccessKey struct {
+	ID         string     `json:"id"`
+	UserID     string     `json:"user_id"`
+	Name       string     `json:"name"`
+	Hash       []byte     `json:"-"`
+	Hint       string     `json:"hint"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+}
+
 type AgentRun struct {
 	ID         string         `json:"id"`
 	DebateID   string         `json:"debate_id"`

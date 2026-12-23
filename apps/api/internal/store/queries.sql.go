@@ -177,6 +177,37 @@ func (q *Queries) CompleteDebate(ctx context.Context, arg CompleteDebateParams) 
 	return result.RowsAffected(), nil
 }
 
+const createAccessKey = `-- name: CreateAccessKey :one
+INSERT INTO access_keys (user_id, name, hash, hint) VALUES ($1, $2, $3, $4) RETURNING id, user_id, name, hash, hint, created_at, last_used_at
+`
+
+type CreateAccessKeyParams struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	Hash   []byte `json:"-"`
+	Hint   string `json:"hint"`
+}
+
+func (q *Queries) CreateAccessKey(ctx context.Context, arg CreateAccessKeyParams) (AccessKey, error) {
+	row := q.db.QueryRow(ctx, createAccessKey,
+		arg.UserID,
+		arg.Name,
+		arg.Hash,
+		arg.Hint,
+	)
+	var i AccessKey
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Hash,
+		&i.Hint,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
+}
+
 const createDebate = `-- name: CreateDebate :one
 INSERT INTO debates (user_id, topic, setup, threshold) VALUES ($1, $2, $3, $4) RETURNING id, user_id, topic, setup, status, step, current_round, threshold, stop_requested, winner, end_reason, verdict, error, cost, cost_partial, created_at, finished_at
 `
@@ -471,6 +502,23 @@ func (q *Queries) DebateStats(ctx context.Context, userID string) (DebateStatsRo
 	return i, err
 }
 
+const deleteAccessKey = `-- name: DeleteAccessKey :execrows
+DELETE FROM access_keys WHERE id = $1 AND user_id = $2
+`
+
+type DeleteAccessKeyParams struct {
+	ID     string `json:"id"`
+	UserID string `json:"user_id"`
+}
+
+func (q *Queries) DeleteAccessKey(ctx context.Context, arg DeleteAccessKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAccessKey, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteChecks = `-- name: DeleteChecks :exec
 DELETE FROM source_checks WHERE debate_id = $1 AND round = $2 AND team_idx = $3
 `
@@ -696,6 +744,25 @@ type FailRunParams struct {
 func (q *Queries) FailRun(ctx context.Context, arg FailRunParams) error {
 	_, err := q.db.Exec(ctx, failRun, arg.ID, arg.Error)
 	return err
+}
+
+const findAccessKey = `-- name: FindAccessKey :one
+SELECT id, user_id, name, hash, hint, created_at, last_used_at FROM access_keys WHERE hash = $1
+`
+
+func (q *Queries) FindAccessKey(ctx context.Context, hash []byte) (AccessKey, error) {
+	row := q.db.QueryRow(ctx, findAccessKey, hash)
+	var i AccessKey
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Hash,
+		&i.Hint,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
 }
 
 const findToolCall = `-- name: FindToolCall :one
@@ -1090,6 +1157,38 @@ func (q *Queries) GetUserSettings(ctx context.Context, userID string) (UserSetti
 	var i UserSetting
 	err := row.Scan(&i.UserID, &i.Settings, &i.Jury)
 	return i, err
+}
+
+const listAccessKeys = `-- name: ListAccessKeys :many
+SELECT id, user_id, name, hash, hint, created_at, last_used_at FROM access_keys WHERE user_id = $1 ORDER BY created_at
+`
+
+func (q *Queries) ListAccessKeys(ctx context.Context, userID string) ([]AccessKey, error) {
+	rows, err := q.db.Query(ctx, listAccessKeys, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AccessKey{}
+	for rows.Next() {
+		var i AccessKey
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.Hash,
+			&i.Hint,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listChecks = `-- name: ListChecks :many
@@ -2207,6 +2306,15 @@ func (q *Queries) StopDebate(ctx context.Context, arg StopDebateParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const touchAccessKey = `-- name: TouchAccessKey :exec
+UPDATE access_keys SET last_used_at = now() WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
+`
+
+func (q *Queries) TouchAccessKey(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, touchAccessKey, id)
+	return err
 }
 
 const updateComment = `-- name: UpdateComment :one

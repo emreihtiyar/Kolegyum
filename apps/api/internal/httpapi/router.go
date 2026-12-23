@@ -52,6 +52,7 @@ func userOf(*http.Request) string { return staticUser }
 func New(d Deps) http.Handler {
 	a := &api{Deps: d, q: store.New(d.Pool)}
 	r := chi.NewRouter()
+	root := r
 	r.Use(middleware.Recoverer, http.NewCrossOriginProtection().Handler)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { writeError(w, notFound) })
 	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { writeError(w, notFound) })
@@ -91,6 +92,11 @@ func New(d Deps) http.Handler {
 		del("/tools/{id}", a.resetTool)
 		post("/tools/{id}/test", a.testTool)
 		get("/tools/{id}/usage", a.toolUsage)
+
+		r.Handle("/mcp-server", a.mcpEndpoint(root))
+		get("/access-keys", a.listAccessKeys)
+		post("/access-keys", a.createAccessKey)
+		del("/access-keys/{id}", a.deleteAccessKey)
 
 		get("/team-templates", a.listTeamTemplates)
 		post("/team-templates", a.createTeamTemplate)

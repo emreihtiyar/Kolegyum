@@ -55,7 +55,7 @@ Takımlar 1-3. adımları **paralel** yürütür. 4. adım tüm takımların sun
 | E8 | Jüri ve Denetçi | Varsayılan jüri kadrosu, prompt'lar ve denetçi |
 | E9 | Sağlayıcılar | Model sağlayıcıları ve model listeleri |
 | E10 | Ayarlar | Varsayılan kurallar |
-| E11 | MCP ve Araçlar | Uzak MCP sunucuları ve uygulamayla gelen araçların ayarları |
+| E11 | MCP ve Araçlar | Uzak MCP sunucuları, uygulamayla gelen araçların ayarları ve Kolegyum'a bağlanma anahtarları |
 
 **Ana menü:** Münazaralar, Takım Şablonları, Jüri ve Denetçi, Sağlayıcılar, MCP ve Araçlar, Ayarlar. "Yeni Münazara" tuşuna her ekrandan ulaşılabilmeli. Süren münazara varsa menüde belli olmalı.
 
@@ -343,7 +343,7 @@ Yeni münazaralara dolu gelecek varsayılanlar burada düzenlenir.
 
 ## E11. MCP ve Araçlar
 
-İki bölüm: önce MCP sunucuları, altında Araçlar.
+Üç bölüm: MCP sunucuları, Araçlar, Kolegyum'a bağlan.
 
 ### MCP sunucuları
 
@@ -369,6 +369,15 @@ Yeni münazaralara dolu gelecek varsayılanlar burada düzenlenir.
 **Dene:** aracı bir kez gerçekten çalıştırır; ücret doğurabileceği yazılır.
 
 **Silme:** onay penceresi aracı kullanan agent'ları listeler.
+
+### Kolegyum'a bağlan
+Başka AI araçları Kolegyum'u MCP ile buradan kullanır.
+
+**Liste:** kopyalanabilir MCP adresi; her anahtarın adı, maskeli sonu ve son kullanımı.
+
+**Oluşturma:** ad istenir, bakiye harcanabileceği yazılır. Anahtar yalnızca oluşturulunca gösterilir; aynı pencerede seçilen araca göre (Claude Code, Claude, Codex, JSON) hazır bağlantı bilgisi vardır.
+
+**Silme:** onay istenir; o anahtarı kullanan araçlar artık bağlanamaz.
 
 ---
 

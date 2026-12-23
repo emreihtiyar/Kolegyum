@@ -6,6 +6,7 @@ import { api, fieldErrors, openTools, useMcp, useMeta, useSave, type McpServer }
 import { date } from '../format'
 import { Header } from '../Layout'
 import { Badge, Button, Confirm, Dialog, Empty, ErrorNotice, Field, Input, Loaded, Menu, Notice, Section, Select, Switch, type Tone } from '../ui'
+import { ConnectSection } from './Connect'
 import { ToolsSection } from './Tools'
 
 const auths: Record<McpServer['auth'], string> = { none: 'Gerekmiyor', token: 'Token veya API anahtarı', oauth: 'Hesapla giriş (OAuth)' }
@@ -83,6 +84,7 @@ export function Mcp() {
           </div>
         </Section>
         <ToolsSection />
+        <ConnectSection />
       </div>
       {editing && (
         <ServerDialog

@@ -1,5 +1,5 @@
-import { ArrowLeft, Check, Copy } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { ArrowLeft } from 'lucide-react'
+import { type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { useDebate, useReport, type Debate, type Report } from '../api'
 import { CheckRow } from '../debate/RoundView'
@@ -7,7 +7,7 @@ import { TeamMark } from '../debate/team'
 import { Header } from '../Layout'
 import { Markdown } from '../Markdown'
 import { SourceLink } from '../SourceLink'
-import { Button, buttonClass, Loaded, Section } from '../ui'
+import { buttonClass, CopyButton, Loaded, Section } from '../ui'
 
 export function ReportPage() {
   const { id = '', runId = '' } = useParams()
@@ -157,21 +157,3 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
     <dd className="font-medium break-words">{children}</dd>
   </div>
 )
-
-function CopyButton({ text }: { text: string }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
-  return (
-    <Button
-      size="sm"
-      onClick={async () => {
-        // Pano yalnızca https veya localhost üzerinde kullanılabilir.
-        const ok = await navigator.clipboard?.writeText(text).then(() => true, () => false)
-        setState(ok ? 'copied' : 'failed')
-        setTimeout(() => setState('idle'), 2000)
-      }}
-    >
-      {state === 'copied' ? <Check size={16} /> : <Copy size={16} />}
-      <span role="status">{{ idle: 'Kopyala', copied: 'Kopyalandı', failed: 'Kopyalanamadı' }[state]}</span>
-    </Button>
-  )
-}

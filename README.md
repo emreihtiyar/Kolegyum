@@ -76,12 +76,28 @@ Ayar ekranı, anahtarın şifrelenmesi, şablondaki seçim ve kaynakların rapor
 
 Her çağrının sonucu saklanır. Raporlar sonuca `mcp://` linkiyle atıf yapar, denetçi iddiayı bu sonuçla karşılaştırır.
 
+## Kolegyum'u başka bir AI aracından kullanma
+
+Kolegyum'un kendisi de bir MCP sunucusudur (Streamable HTTP): `https://ALAN-ADIN/api/mcp-server`
+
+**MCP ve Araçlar** sekmesindeki **Kolegyum'a bağlan** bölümünden erişim anahtarı oluştur; pencere Claude Code, Claude, Codex ve JSON ayarı kullanan araçlar için hazır komutu gösterir. Araç anahtarı `Authorization: Bearer <anahtar>` başlığıyla gönderir.
+
+| İş | Araçlar |
+|---|---|
+| Hazırlık | `get_overview`, `list_models`, `suggest_teams` |
+| Münazara | `start_debate`, `list_debates`, `get_debate` (aşama, puanlar, sonuç), `get_round`, `get_report`, `add_comment`, `stop_debate`, `retry_debate` |
+| Şablonlar ve jüri | `get_team_template`, `save_team_template`, `get_jury`, `save_jury`, `get_debate_template`, `save_debate_template` |
+
+- Bu adres `BASIC_AUTH` parolasını sormaz, yalnızca erişim anahtarıyla açılır. Anahtarın özeti saklanır; kaybolursa sil ve yenisini oluştur.
+- Anahtarı olan araç münazara başlatarak model bakiyeni harcayabilir. Şablon silemez; sağlayıcıları, token'ları ve ayarları değiştiremez.
+
 ## Kod haritası (`apps/api/internal`)
 
 | Paket | Görevi |
 |---|---|
 | `engine` | Münazara akışı (`debate.go`), agent döngüsü (`agent.go`), denetim ve jüri (`judge.go`), puan hesabı (`scoring.go`), sabit talimatlar (`prompts.go`) |
 | `llm` | OpenRouter ve OpenAI uyumlu istemci |
+| `mcpserver` | Kolegyum'un MCP sunucusu; araçlar uygulamanın API'sini süreç içinden çağırır |
 | `defaults` | Hazır takım şablonları, jüri ve ayarlar |
 | `httpapi` | REST uçları ve canlı bildirim (SSE) |
 | `tools` | Kodla eklenen araçlar ve ortak arayüzleri |

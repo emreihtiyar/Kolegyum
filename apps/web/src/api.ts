@@ -81,6 +81,7 @@ export const openTools = (s: McpServer) => s.tools.filter((t) => t.enabled)
 export type ToolCall = { id: string; server: string; tool: string; arguments: string; result: string; failed: boolean }
 
 /** Sunucuda kod olarak tanımlı araç ve kullanıcının ayarları */
+export type AccessKey = { id: string; name: string; hint: string; created_at: string; last_used_at: string | null }
 export type Tool = {
   id: string
   name: string
@@ -257,6 +258,7 @@ export const useMeta = () => useQuery({ ...query<{ encryption_ready: boolean }>(
 export const useProviders = () => useQuery(query<Provider[]>(['providers'], '/providers'))
 export const useModels = () => useQuery({ ...query<Model[]>(['models'], '/models'), staleTime: 60_000 })
 export const useMcp = () => useQuery(query<McpServer[]>(['mcp'], '/mcp'))
+export const useAccessKeys = () => useQuery(query<AccessKey[]>(['access-keys'], '/access-keys'))
 export const useTools = () => useQuery(query<Tool[]>(['tools'], '/tools'))
 export const useTeamTemplates = () => useQuery(query<TeamTemplate[]>(['team-templates'], '/team-templates'))
 export const useDebateTemplates = () => useQuery(query<DebateTemplate[]>(['debate-templates'], '/debate-templates'))

@@ -323,3 +323,18 @@ UPDATE tool_settings SET status = $3, status_message = $4 WHERE user_id = $1 AND
 
 -- name: DeleteToolSettings :execrows
 DELETE FROM tool_settings WHERE user_id = $1 AND tool = $2;
+
+-- name: ListAccessKeys :many
+SELECT * FROM access_keys WHERE user_id = $1 ORDER BY created_at;
+
+-- name: CreateAccessKey :one
+INSERT INTO access_keys (user_id, name, hash, hint) VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- name: FindAccessKey :one
+SELECT * FROM access_keys WHERE hash = $1;
+
+-- name: TouchAccessKey :exec
+UPDATE access_keys SET last_used_at = now() WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute');
+
+-- name: DeleteAccessKey :execrows
+DELETE FROM access_keys WHERE id = $1 AND user_id = $2;

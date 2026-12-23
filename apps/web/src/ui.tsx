@@ -1,4 +1,4 @@
-import { ChevronDown, CircleAlert, CircleCheck, Info, EllipsisVertical, LoaderCircle, X } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, Info, EllipsisVertical, LoaderCircle, X } from 'lucide-react'
 import {
   createContext,
   useCallback,
@@ -196,6 +196,25 @@ export const Checkbox = ({ checked, onChange, children }: { checked: boolean; on
 /** Doğrulama hatasından sonra ilk hatalı alanı gösterir. */
 export const showFirstError = () =>
   requestAnimationFrame(() => document.querySelector('[data-error]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  return (
+    <Button
+      size="sm"
+      onClick={async () => {
+        // Pano yalnızca https veya localhost üzerinde kullanılabilir.
+        const ok = await navigator.clipboard?.writeText(text).then(() => true, () => false)
+        setState(ok ? 'copied' : 'failed')
+        setTimeout(() => setState('idle'), 2000)
+      }}
+    >
+      {state === 'copied' ? <Check size={16} /> : <Copy size={16} />}
+      <span role="status">{{ idle: 'Kopyala', copied: 'Kopyalandı', failed: 'Kopyalanamadı' }[state]}</span>
+      {label && <span className="sr-only">: {label}</span>}
+    </Button>
+  )
+}
 
 // ---- Pencere ve menü
 

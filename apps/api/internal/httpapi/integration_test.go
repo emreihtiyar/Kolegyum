@@ -182,6 +182,8 @@ func TestDebates(t *testing.T) {
 		return out["id"].(string)
 	}
 
+	t.Run("MCP sunucusu", func(t *testing.T) { testMCPServer(t, client{t, server.URL}, jury) })
+
 	t.Run("eksik kurulum reddedilir", func(t *testing.T) {
 		s := setup("", 2)
 		s.Model = nil
