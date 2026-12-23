@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"kolegyum/internal/llm"
+	"kolegyum/internal/mcp"
 	"kolegyum/internal/model"
 	"kolegyum/internal/secret"
 	"kolegyum/internal/store"
@@ -25,6 +26,7 @@ type Engine struct {
 	q     *store.Queries
 	box   secret.Box
 	pages *webpage.Reader
+	mcp   *mcp.Manager
 	hub   *Hub
 	slots chan struct{} // aynı anda açık model çağrısı sayısını sınırlar
 
@@ -41,8 +43,8 @@ const (
 	leaderLock = 7_301_946_112
 )
 
-func New(pool *pgxpool.Pool, box secret.Box, pages *webpage.Reader, hub *Hub) *Engine {
-	return &Engine{pool: pool, q: store.New(pool), box: box, pages: pages, hub: hub,
+func New(pool *pgxpool.Pool, box secret.Box, pages *webpage.Reader, servers *mcp.Manager, hub *Hub) *Engine {
+	return &Engine{pool: pool, q: store.New(pool), box: box, pages: pages, mcp: servers, hub: hub,
 		slots: make(chan struct{}, parallelCalls), running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1)}
 }
 

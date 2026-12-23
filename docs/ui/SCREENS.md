@@ -55,8 +55,9 @@ Takımlar 1-3. adımları **paralel** yürütür. 4. adım tüm takımların sun
 | E8 | Jüri ve Denetçi | Varsayılan jüri kadrosu, prompt'lar ve denetçi |
 | E9 | Sağlayıcılar | Model sağlayıcıları ve model listeleri |
 | E10 | Ayarlar | Varsayılan kurallar |
+| E11 | MCP | Uzak MCP sunucuları ve araçları |
 
-**Ana menü:** Münazaralar, Takım Şablonları, Jüri ve Denetçi, Sağlayıcılar, Ayarlar. "Yeni Münazara" tuşuna her ekrandan ulaşılabilmeli. Süren münazara varsa menüde belli olmalı.
+**Ana menü:** Münazaralar, Takım Şablonları, Jüri ve Denetçi, Sağlayıcılar, MCP, Ayarlar. "Yeni Münazara" tuşuna her ekrandan ulaşılabilmeli. Süren münazara varsa menüde belli olmalı.
 
 **Ana akış:** E1 → E2 → E3 → E5. E4, hem E3 hem E5 içinden açılır.
 
@@ -267,7 +268,8 @@ Yan panel veya ayrı sayfa olabilir. Uzun metin rahat okunmalı.
 **Alt agent'lar** (en az 1)
 - Ekleme, çıkarma, kopyalama, sıralama
 - Her biri için: rol adı, sistem prompt'u, model, kullanabileceği araçlar
-- Araçlar: web araması, web sayfası okuma. Liste ileride büyüyebilir.
+- Araçlar: web araması, web sayfası okuma (yalnızca alt agent'lar)
+- MCP sunucuları: lider dahil her agent için ayrı seçilir; açık araç sayısı veya bağlantı sorunu yanında yazar
 - Model seçilmezse "takımın modelini kullanır" yazar
 
 **Prompt düzenleyici**
@@ -336,6 +338,23 @@ Yeni münazaralara dolu gelecek varsayılanlar burada düzenlenir.
 - "Otomatik oluştur" için kullanılacak model
 - Web araması için kullanılacak OpenRouter sağlayıcısı; yoksa arama yapılamayacağı uyarısı
 - Varsayılanlara dönme
+
+---
+
+## E11. MCP
+
+**Liste:** ad, adres, bağlantı durumu, kimlik doğrulama türü, açık ve toplam araç sayısı, son bağlantı zamanı. "Bağlantıyı dene" ve gerekiyorsa "Giriş yap".
+
+**Ekleme ve düzenleme**
+- Ad, sunucu adresi (yalnızca http veya https)
+- Kimlik doğrulama: gerekmiyor, token (başlık adı değiştirilebilir), OAuth (istemci bilgileri isteğe bağlı)
+- OAuth'ta kayıttan sonra sunucunun giriş sayfası açılır; dönüşte araç seçimi gösterilir
+
+**Araç seçimi:** Araçlar kapalı gelir. Salt okunur olanlar işaretlidir ve tek tuşla açılabilir. Değişiklik yapabilen araçlar için uyarı gösterilir.
+
+**Silme:** Sunucuyu kullanan agent'lar gösterilir ve onay istenir.
+
+**Raporlarda:** MCP kaynakları web linki yerine agent'ın gönderdiğini ve dönen sonucu gösteren bir pencere açar.
 
 ---
 

@@ -43,7 +43,7 @@ func (r *round) auditAll(ctx context.Context, presentations map[int]store.AgentR
 				if auditorErr != nil {
 					note = auditorErr.Error()
 				} else {
-					result, probability, note = r.audit(ctx, auditor, c)
+					result, probability, note = r.audit(ctx, auditor, team, c)
 				}
 				if ctx.Err() != nil {
 					return ctx.Err()
@@ -58,9 +58,32 @@ func (r *round) auditAll(ctx context.Context, presentations map[int]store.AgentR
 	return g.Wait()
 }
 
+// evidence kaynağın metnini getirir. mcp:// bağlantıları kayıtlı araç sonucudur. Web adresinde ise
+// sayfaya, takımın MCP'den aldığı ve o adresi içeren sonuç da eklenir; giriş isteyen sayfalar
+// böylece denetlenebilir.
+func (r *round) evidence(ctx context.Context, team int, url string) (webpage.Page, error) {
+	if id, ok := strings.CutPrefix(url, "mcp://"); ok {
+		c, err := r.q.GetToolCall(ctx, store.GetToolCallParams{DebateID: r.d.ID, ID: id, UserID: r.d.UserID})
+		if err != nil || c.Failed {
+			return webpage.Page{}, errors.New("böyle bir MCP sonucu yok")
+		}
+		return webpage.Page{Title: c.Server + ": " + c.Tool, Text: c.Result}, nil
+	}
+	page, err := r.pages.Read(ctx, url)
+	c, callErr := r.q.FindToolCall(ctx, store.FindToolCallParams{DebateID: r.d.ID, TeamIdx: int32(team), Text: url})
+	if callErr != nil {
+		return page, err
+	}
+	if err != nil {
+		return webpage.Page{Title: c.Server + ": " + c.Tool, Text: c.Result}, nil
+	}
+	page.Text += "\n\n" + c.Result
+	return page, nil
+}
+
 // audit bir sayfanın iddiayı desteklediğine dair olasılığı (0-100) bulur.
-func (r *round) audit(ctx context.Context, t target, c claim) (result string, probability *float64, note string) {
-	page, err := r.pages.Read(ctx, c.url)
+func (r *round) audit(ctx context.Context, t target, team int, c claim) (result string, probability *float64, note string) {
+	page, err := r.evidence(ctx, team, c.url)
 	if err != nil {
 		return "unreachable", nil, err.Error()
 	}

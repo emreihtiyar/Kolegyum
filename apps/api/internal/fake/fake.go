@@ -25,12 +25,17 @@ type message struct {
 	Content string `json:"content"`
 }
 
+type tool struct {
+	Type     string `json:"type"`
+	Function struct {
+		Name string `json:"name"`
+	} `json:"function"`
+}
+
 type request struct {
-	Model    string    `json:"model"`
-	Messages []message `json:"messages"`
-	Tools    []struct {
-		Type string `json:"type"`
-	} `json:"tools"`
+	Model      string          `json:"model"`
+	Messages   []message       `json:"messages"`
+	Tools      []tool          `json:"tools"`
 	ToolChoice string          `json:"tool_choice"`
 	State      json.RawMessage `json:"state"`
 	Questions  map[string]struct {
@@ -82,7 +87,30 @@ func Handler(token string, delay time.Duration) http.Handler {
 		fmt.Fprintf(w, `<html><head><title>Örnek kaynak %[1]s</title></head><body><article><h1>Örnek kaynak %[1]s</h1>
 <p>Bu sayfa yerel deneme için üretilmiştir. Ekiplerin yüzde 40'ı ilk yıl içinde teslim süresini kısalttığını bildirdi.</p></article></body></html>`, r.PathValue("n"))
 	})
+	addMCP(mux)
 	return mux
+}
+
+// mcpCall istekteki ilk not arama aracını bir kez çağırtır; sonuç geldiyse bağlantısını döndürür.
+func mcpCall(in request) (call map[string]any, source string) {
+	for _, m := range in.Messages {
+		if m.Role != "tool" {
+			continue
+		}
+		if _, rest, ok := strings.Cut(m.Content, "mcp://"); ok {
+			id, _, _ := strings.Cut(rest, "\n")
+			return nil, "mcp://" + id
+		}
+		if strings.HasPrefix(m.Content, "Araç hata") {
+			return nil, ""
+		}
+	}
+	for _, t := range in.Tools {
+		if strings.HasSuffix(t.Function.Name, "_not_ara") && in.ToolChoice != "none" {
+			return map[string]any{"id": "call_mcp", "type": "function", "function": map[string]string{"name": t.Function.Name, "arguments": `{"sorgu":"teslim süresi"}`}}, ""
+		}
+	}
+	return nil, ""
 }
 
 func errorBody(text string) any { return map[string]any{"error": map[string]string{"message": text}} }
@@ -97,6 +125,7 @@ var (
 	teamHeading = regexp.MustCompile(`(?m)^# Takım (\d+)`)
 	agentLine   = regexp.MustCompile(`(?m)^(\d+)\. `)
 	roundLine   = regexp.MustCompile(`(\d+)\. tur \(en fazla`)
+	mcpLink     = regexp.MustCompile(`mcp://[a-z0-9]{10}`)
 	countLine   = regexp.MustCompile(`Tam (\d+) takım`)
 )
 
@@ -154,13 +183,19 @@ func chat(w http.ResponseWriter, r *http.Request, in request) {
 			reply(w, 400, errorBody("Bu istek sahte sağlayıcı tarafından reddedildi"))
 			return
 		}
+		call, source := mcpCall(in)
+		if call != nil {
+			answer(map[string]any{"content": nil, "tool_calls": []any{call}})
+			return
+		}
 		used := 0
 		for _, m := range in.Messages {
-			if m.Role == "tool" {
+			if m.Role == "tool" && !strings.Contains(m.Content, "mcp://") && !strings.HasPrefix(m.Content, "Araç hata") {
 				used++
 			}
 		}
-		if len(in.Tools) > 0 && in.ToolChoice != "none" && used < 2 {
+		web := slices.ContainsFunc(in.Tools, func(t tool) bool { return t.Function.Name == "web_search" })
+		if web && in.ToolChoice != "none" && used < 2 {
 			name, args := "web_search", `{"query":"yazılım ekiplerinde teslim süresi araştırması"}`
 			if used == 1 {
 				name, args = "read_page", fmt.Sprintf(`{"url":"%s/sayfa/1"}`, base)
@@ -168,12 +203,27 @@ func chat(w http.ResponseWriter, r *http.Request, in request) {
 			answer(map[string]any{"content": nil, "tool_calls": []any{map[string]any{"id": fmt.Sprintf("call_%d", used), "type": "function", "function": map[string]string{"name": name, "arguments": args}}}})
 			return
 		}
-		text(fmt.Sprintf("## Özet\nEkiplerin önemli bir bölümü teslim süresini kısalttı. Maliyet etkisi ekip büyüklüğüne göre değişiyor.\n\n## Bulgular\n- Ekiplerin yüzde 40'ı ilk yıl içinde teslim süresini kısalttı [Örnek kaynak 1](%s/sayfa/1).\n\n| Ölçüt | Önce | Sonra |\n|---|---|---|\n| Teslim süresi | 14 gün | 8 gün |\n\n## Aleyhimize olan bulgular\nKüçük ekiplerde kazanç sınırlı kalıyor.", base))
+		note := ""
+		if source != "" {
+			note = fmt.Sprintf("- Kendi ölçümümüzde teslim süresi 14 günden 8 güne indi [Ekip notları](%s).\n", source)
+		}
+		text(fmt.Sprintf("## Özet\nEkiplerin önemli bir bölümü teslim süresini kısalttı. Maliyet etkisi ekip büyüklüğüne göre değişiyor.\n\n## Bulgular\n- Ekiplerin yüzde 40'ı ilk yıl içinde teslim süresini kısalttı [Örnek kaynak 1](%s/sayfa/1).\n%s\n| Ölçüt | Önce | Sonra |\n|---|---|---|\n| Teslim süresi | 14 gün | 8 gün |\n\n## Aleyhimize olan bulgular\nKüçük ekiplerde kazanç sınırlı kalıyor.", base, note))
+
+	case has("Birazdan bu turun planını yapıp"):
+		call, source := mcpCall(in)
+		if call != nil {
+			answer(map[string]any{"content": nil, "tool_calls": []any{call}})
+			return
+		}
+		text("Teslim süresi geçen yıl kısaldı [Ekip notları](" + source + ").")
 
 	case has("takımının bu turdaki sunumunu yaz"):
 		more := ""
+		if m := mcpLink.FindString(user); m != "" {
+			more = " Kendi ölçümümüzde teslim süresi 14 günden 8 güne indi [Ekip notları](" + m + ")."
+		}
 		if round != "1" {
-			more = "\n\n## Rakiplere cevap\nRakibin ölçek argümanı küçük ekipler için geçerli değil.\n\n## Bu turda değişenler\nJürinin istediği maliyet karşılaştırmasını ekledik."
+			more += "\n\n## Rakiplere cevap\nRakibin ölçek argümanı küçük ekipler için geçerli değil.\n\n## Bu turda değişenler\nJürinin istediği maliyet karşılaştırmasını ekledik."
 		}
 		text(fmt.Sprintf("## Özet\nSavunduğumuz yaklaşım teslim süresini kısaltıyor ve ilk yıl maliyetini düşürüyor.\n\n## Argümanlar\nEkiplerin yüzde 40'ı ilk yıl içinde teslim süresini kısalttı [Örnek kaynak 1](%[1]s/sayfa/1). İlk yıl işletme maliyeti üçte bir azaldı [Örnek kaynak 2](%[1]s/sayfa/2). Bakım yükü tek ekibe sığıyor [Kaldırılmış sayfa](%[1]s/yok).%[2]s", base, more))
 

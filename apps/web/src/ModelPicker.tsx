@@ -45,7 +45,7 @@ export function ModelPicker({
         <ChevronDown size={18} className="shrink-0 text-ink-2" aria-hidden />
       </button>
       {missing && <Warning>Bu model veya sağlayıcı artık yok. Başka bir model seç.</Warning>}
-      {needsTools && model?.supports_tools === false && <Warning>Bu model araç kullanmayı desteklemiyor; agent web'de araştırma yapamaz.</Warning>}
+      {needsTools && model?.supports_tools === false && <Warning>Bu model araç kullanmayı desteklemiyor; agent web’i ve MCP’yi kullanamaz.</Warning>}
       {open && (
         <Dialog title={label} wide onClose={() => setOpen(false)}>
           <Choices

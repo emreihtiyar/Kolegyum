@@ -1,10 +1,11 @@
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Maximize2, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { api, fieldErrors, useSave, useTeamTemplates, type Agent, type TeamTemplate, type Tool } from '../api'
+import { api, fieldErrors, openTools, useMcp, useSave, useTeamTemplates, type Agent, type TeamTemplate, type Tool } from '../api'
 import { Header } from '../Layout'
 import { ModelPicker } from '../ModelPicker'
 import { ActionBar, Button, Checkbox, Dialog, ErrorNotice, Field, IconButton, Input, Loaded, Notice, Section, showFirstError, Textarea, UnsavedGuard } from '../ui'
+import { mcpStatuses } from './Mcp'
 
 type Draft = Omit<TeamTemplate, 'id'>
 
@@ -152,7 +153,7 @@ function AgentFields({ agent: a, onChange, errors, path, leader, actions }: { ag
           <Input value={a.name} onChange={(e) => onChange({ ...a, name: e.target.value })} />
         </Field>
         <Field label="Model">
-          <ModelPicker kind="chat" needsTools={a.tools.length > 0} value={a.model} onChange={(model) => onChange({ ...a, model })} empty="Takımın modelini kullanır" />
+          <ModelPicker kind="chat" needsTools={a.tools.length > 0 || !!a.mcp?.length} value={a.model} onChange={(model) => onChange({ ...a, model })} empty="Takımın modelini kullanır" />
         </Field>
       </div>
       <PromptEditor value={a.prompt} onChange={(prompt) => onChange({ ...a, prompt })} error={errors[`${path}.prompt`]} />
@@ -168,7 +169,44 @@ function AgentFields({ agent: a, onChange, errors, path, leader, actions }: { ag
           </div>
         </fieldset>
       )}
+      <McpFields agent={a} onChange={onChange} leader={leader} />
     </div>
+  )
+}
+
+function McpFields({ agent: a, onChange, leader }: { agent: Agent; onChange: (a: Agent) => void; leader?: boolean }) {
+  const { data: servers, error } = useMcp()
+  const used = a.mcp ?? []
+  return (
+    <fieldset>
+      <legend className="mb-1 font-semibold">MCP sunucuları</legend>
+      <ErrorNotice error={error} />
+      {servers?.length === 0 && (
+        <p className="text-sm text-ink-2">
+          Bağlı sunucu yok.{' '}
+          <Link to="/mcp" className="font-semibold underline underline-offset-2">
+            MCP sekmesinden ekle
+          </Link>
+        </p>
+      )}
+      {!!servers?.length && (
+        <>
+          <div className="flex flex-wrap gap-x-6">
+            {servers.map((s) => (
+              <Checkbox key={s.id} checked={used.some((x) => x.id === s.id)} onChange={(on) => onChange({ ...a, mcp: on ? [...used, { id: s.id }] : used.filter((x) => x.id !== s.id) })}>
+                <span>
+                  {s.name}{' '}
+                  <span className={`text-sm ${s.status === 'ok' && openTools(s).length > 0 ? 'text-ink-2' : 'text-warning'}`}>
+                    ({s.status === 'ok' ? (openTools(s).length ? `${openTools(s).length} araç` : 'açık araç yok') : mcpStatuses[s.status].text.toLocaleLowerCase('tr')})
+                  </span>
+                </span>
+              </Checkbox>
+            ))}
+          </div>
+          {leader && used.length > 0 && <p className="mt-1 text-sm text-ink-2">Lider bu araçları plan yapmadan önce ve sunumu yazarken kullanır; her tur bir model çağrısı eklenir.</p>}
+        </>
+      )}
+    </fieldset>
   )
 }
 

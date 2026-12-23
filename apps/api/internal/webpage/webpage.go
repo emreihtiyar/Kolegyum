@@ -43,9 +43,14 @@ type Reader struct {
 
 const cacheFor = 20 * time.Minute
 
-// New bir okuyucu oluşturur. allowPrivate yalnızca testler içindir: adresleri modeller seçtiği
-// için canlıda iç ağdaki servislere erişim kapalıdır.
+// New bir okuyucu oluşturur. allowPrivate için bkz. NewClient.
 func New(allowPrivate bool) *Reader {
+	return &Reader{cache: map[string]cached{}, client: NewClient(allowPrivate)}
+}
+
+// NewClient kullanıcının yazmadığı (modelin veya uzak sunucunun verdiği) adreslere gitmek içindir;
+// bu yüzden iç ağdaki servislere bağlanmaz. allowPrivate yalnızca yerel deneme ve testler içindir.
+func NewClient(allowPrivate bool) *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if !allowPrivate {
 		// Kontrol DNS çözümünden sonra, bağlanılacak gerçek IP üzerinde yapılır.
@@ -57,12 +62,9 @@ func New(allowPrivate bool) *Reader {
 			return nil
 		}
 	}
-	return &Reader{
-		cache: map[string]cached{},
-		client: &http.Client{
-			Timeout:   25 * time.Second,
-			Transport: &http.Transport{DialContext: dialer.DialContext, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 10 * time.Second, MaxIdleConns: 20, IdleConnTimeout: 30 * time.Second},
-		},
+	return &http.Client{
+		Timeout:   25 * time.Second,
+		Transport: &http.Transport{DialContext: dialer.DialContext, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 10 * time.Second, MaxIdleConns: 20, IdleConnTimeout: 30 * time.Second},
 	}
 }
 

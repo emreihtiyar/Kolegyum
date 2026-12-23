@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 export type ModelRef = { provider_id: string; model_id: string; provider_name?: string }
 export type ModelKind = 'chat' | 'decision'
 export type Tool = 'web_search' | 'read_page'
-export type Agent = { name: string; prompt: string; model: ModelRef | null; tools: Tool[] }
+export type McpRef = { id: string; name?: string }
+export type Agent = { name: string; prompt: string; model: ModelRef | null; tools: Tool[]; mcp?: McpRef[] }
 export type Juror = { name: string; kind: ModelKind; model: ModelRef | null; prompt: string }
 export type Auditor = { kind: ModelKind; model: ModelRef | null; prompt: string; accept_limit: number }
 export type Jury = { members: Juror[]; auditor: Auditor }
@@ -64,6 +65,22 @@ export type Model = {
   manual: boolean
 }
 
+export type McpServer = {
+  id: string
+  name: string
+  url: string
+  auth: 'none' | 'token' | 'oauth'
+  header: string
+  client_id: string
+  secret_hint: string
+  status: 'unknown' | 'ok' | 'needs_login' | 'needs_auth' | 'bad_token' | 'error'
+  status_message: string
+  tools: { name: string; title: string; description: string; read_only: boolean; enabled: boolean }[]
+  refreshed_at: string | null
+}
+export const openTools = (s: McpServer) => s.tools.filter((t) => t.enabled)
+export type ToolCall = { id: string; server: string; tool: string; arguments: string; result: string; failed: boolean }
+
 export type TeamTemplate = {
   id: string
   name: string
@@ -120,9 +137,11 @@ export type Run = {
   plan: { decision: 'continue' | 'revise' | 'withdraw'; position: string; reason: string; briefing: string } | null
   searches: string[]
   source_count: number
+  call_count: number
   error: string
 }
-export type Report = Omit<Run, 'source_count'> & {
+export type Report = Omit<Run, 'source_count' | 'call_count'> & {
+  tool_calls: ToolCall[]
   debate_id: string
   report: string
   sources: { url: string; title: string; read: boolean }[]
@@ -222,6 +241,7 @@ const query = <T,>(key: unknown[], path: string) => ({ queryKey: key, queryFn: (
 export const useMeta = () => useQuery({ ...query<{ encryption_ready: boolean }>(['meta'], '/meta'), staleTime: Infinity })
 export const useProviders = () => useQuery(query<Provider[]>(['providers'], '/providers'))
 export const useModels = () => useQuery({ ...query<Model[]>(['models'], '/models'), staleTime: 60_000 })
+export const useMcp = () => useQuery(query<McpServer[]>(['mcp'], '/mcp'))
 export const useTeamTemplates = () => useQuery(query<TeamTemplate[]>(['team-templates'], '/team-templates'))
 export const useDebateTemplates = () => useQuery(query<DebateTemplate[]>(['debate-templates'], '/debate-templates'))
 export const useJury = () => useQuery(query<Jury>(['jury'], '/jury'))

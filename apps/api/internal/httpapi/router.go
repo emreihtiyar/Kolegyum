@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"kolegyum/internal/engine"
+	"kolegyum/internal/mcp"
 	"kolegyum/internal/secret"
 	"kolegyum/internal/store"
 )
@@ -30,6 +31,7 @@ type Deps struct {
 	Pool    *pgxpool.Pool
 	Box     secret.Box
 	Engine  *engine.Engine
+	MCP     *mcp.Manager
 	Hub     *engine.Hub
 	Closing <-chan struct{} // sunucu kapanırken canlı bağlantılar beklenmeden kesilir
 }
@@ -72,6 +74,16 @@ func New(d Deps) http.Handler {
 		del("/providers/{id}/models", a.deleteModel)
 		get("/models", a.listModels)
 
+		get("/mcp", a.listMCP)
+		post("/mcp", a.createMCP)
+		put("/mcp/{id}", a.updateMCP)
+		del("/mcp/{id}", a.deleteMCP)
+		post("/mcp/{id}/refresh", a.refreshMCP)
+		post("/mcp/{id}/login", a.loginMCP)
+		put("/mcp/{id}/tools", a.saveMCPTools)
+		get("/mcp/{id}/usage", a.mcpUsage)
+		get("/mcp/callback", a.mcpCallback)
+
 		get("/team-templates", a.listTeamTemplates)
 		post("/team-templates", a.createTeamTemplate)
 		post("/team-templates/restore", a.restoreTeamTemplates)
@@ -104,6 +116,7 @@ func New(d Deps) http.Handler {
 		put("/comments/{id}", a.updateComment)
 		del("/comments/{id}", a.deleteComment)
 		get("/reports/{id}", a.getReport)
+		get("/debates/{id}/tool-calls/{call}", a.getToolCall)
 	})
 	return r
 }

@@ -10,6 +10,7 @@ import { DebateTemplates } from './pages/DebateTemplates'
 import { Debates } from './pages/Debates'
 import { JuryPage } from './pages/JuryPage'
 import { Live } from './pages/Live'
+import { Mcp } from './pages/Mcp'
 import { NewDebate } from './pages/NewDebate'
 import { Providers } from './pages/Providers'
 import { ReportPage } from './pages/ReportPage'
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
           { path: 'takim-sablonlari/:id', element: <TeamTemplateEdit /> },
           { path: 'juri', element: <JuryPage /> },
           { path: 'saglayicilar', element: <Providers /> },
+          { path: 'mcp', element: <Mcp /> },
           { path: 'ayarlar', element: <SettingsPage /> },
           { path: '*', element: <Problem title="Sayfa bulunamadı" text="Bu adreste bir sayfa yok." /> },
         ],

@@ -209,8 +209,9 @@ SELECT * FROM agent_runs WHERE debate_id = $1 ORDER BY round, team_idx, kind, ag
 
 -- name: ListRunSummaries :many
 SELECT id, round, team_idx, kind, agent_idx, role, model, status, task, activity, summary, plan, searches,
-       jsonb_array_length(sources) AS source_count, error, started_at, finished_at
-FROM agent_runs WHERE debate_id = $1 ORDER BY round, team_idx, kind, agent_idx;
+       jsonb_array_length(sources) AS source_count, (SELECT count(*) FROM tool_calls c WHERE c.run_id = agent_runs.id)::int AS call_count,
+       error, started_at, finished_at
+FROM agent_runs WHERE agent_runs.debate_id = $1 ORDER BY round, team_idx, kind, agent_idx;
 
 -- name: DeleteChecks :exec
 DELETE FROM source_checks WHERE debate_id = $1 AND round = $2 AND team_idx = $3;
@@ -250,3 +251,58 @@ RETURNING c.*;
 -- name: DeleteComment :execrows
 DELETE FROM comments c USING debates d
 WHERE c.id = $1 AND d.id = c.debate_id AND d.user_id = $2 AND c.round > d.current_round;
+
+-- name: ListMCPServers :many
+SELECT * FROM mcp_servers WHERE user_id = $1 ORDER BY created_at;
+
+-- name: GetMCPServer :one
+SELECT * FROM mcp_servers WHERE id = $1 AND user_id = $2;
+
+-- name: LockMCPServer :one
+SELECT * FROM mcp_servers WHERE id = $1 FOR UPDATE;
+
+-- name: CreateMCPServer :one
+INSERT INTO mcp_servers (user_id, name, url, auth, header, client_id, secret_enc, secret_hint)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
+
+-- name: UpdateMCPServer :one
+UPDATE mcp_servers SET name = $3, url = $4, auth = $5, header = $6, client_id = $7, secret_enc = $8, secret_hint = $9, grant_enc = $10, tools = $11
+WHERE id = $1 AND user_id = $2 RETURNING *;
+
+-- name: SetMCPStatus :one
+UPDATE mcp_servers SET status = $2, status_message = $3 WHERE id = $1 RETURNING *;
+
+-- name: SetMCPTools :one
+UPDATE mcp_servers SET tools = $2, status = 'ok', status_message = '', refreshed_at = now() WHERE id = $1 RETURNING *;
+
+-- name: EnableMCPTools :one
+UPDATE mcp_servers SET tools = (
+    SELECT coalesce(jsonb_agg(t || jsonb_build_object('enabled', t ->> 'name' = ANY (sqlc.arg(enabled)::text[])) ORDER BY n), '[]')
+    FROM jsonb_array_elements(tools) WITH ORDINALITY AS x (t, n)
+) WHERE id = $1 AND user_id = $2 RETURNING *;
+
+-- name: SetMCPGrant :exec
+UPDATE mcp_servers SET grant_enc = $2 WHERE id = $1;
+
+-- name: DeleteMCPServer :execrows
+DELETE FROM mcp_servers WHERE id = $1 AND user_id = $2;
+
+-- name: AddToolCall :exec
+INSERT INTO tool_calls (debate_id, id, run_id, server, tool, arguments, result, failed) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: ClearToolCalls :exec
+DELETE FROM tool_calls WHERE run_id = $1;
+
+-- name: ListToolCalls :many
+-- Sunumda liderin plan öncesi hazırlık çağrıları da gösterilir.
+SELECT c.* FROM tool_calls c JOIN agent_runs r ON r.id = c.run_id JOIN agent_runs own ON own.id = $1
+WHERE r.id = own.id OR (own.kind = 'presentation' AND r.kind = 'plan' AND r.debate_id = own.debate_id AND r.round = own.round AND r.team_idx = own.team_idx)
+ORDER BY c.created_at;
+
+-- name: GetToolCall :one
+SELECT c.* FROM tool_calls c JOIN debates d ON d.id = c.debate_id WHERE c.debate_id = $1 AND c.id = $2 AND d.user_id = $3;
+
+-- name: FindToolCall :one
+SELECT c.* FROM tool_calls c JOIN agent_runs r ON r.id = c.run_id
+WHERE c.debate_id = $1 AND r.team_idx = $2 AND NOT c.failed AND strpos(c.result, sqlc.arg(text)::text) > 0
+ORDER BY c.created_at DESC LIMIT 1;

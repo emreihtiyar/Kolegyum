@@ -6,6 +6,7 @@ import { CheckRow } from '../debate/RoundView'
 import { TeamMark } from '../debate/team'
 import { Header } from '../Layout'
 import { Markdown } from '../Markdown'
+import { SourceLink } from '../SourceLink'
 import { Button, buttonClass, Loaded, Section } from '../ui'
 
 export function ReportPage() {
@@ -111,14 +112,28 @@ function ReportView({ debate: d, report: r }: { debate: Debate; report: Report }
               </ul>
             </Section>
           )}
+          {r.tool_calls.length > 0 && (
+            <Section title="MCP çağrıları">
+              <ul className="card space-y-3 text-sm">
+                {r.tool_calls.map((c) => (
+                  <li key={c.id} className="min-w-0">
+                    <SourceLink url={`mcp://${c.id}`} className="block max-w-full truncate font-medium underline underline-offset-2">
+                      {c.server} · {c.tool}
+                    </SourceLink>
+                    <span className={c.failed ? 'text-danger' : 'text-ink-2'}>{c.failed ? 'Hata verdi' : 'Sonuç alındı'}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
           {r.sources.length > 0 && (
             <Section title="Ulaşılan kaynaklar">
               <ul className="card space-y-3 text-sm">
                 {r.sources.map((s) => (
                   <li key={s.url} className="min-w-0">
-                    <a href={/^https?:/.test(s.url) ? s.url : undefined} target="_blank" rel="noopener noreferrer nofollow" className="block truncate font-medium underline underline-offset-2">
+                    <SourceLink url={s.url} className="block truncate font-medium underline underline-offset-2">
                       {s.title || s.url}
-                    </a>
+                    </SourceLink>
                     <span className="text-ink-2">{s.read ? 'Sayfası okundu' : 'Yalnızca arama sonucunda görüldü'}</span>
                   </li>
                 ))}

@@ -2,6 +2,7 @@ import { ChevronRight, CircleCheck, CircleX, Clock, MessageSquare } from 'lucide
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { Check, Debate, Evaluation, Run, Team } from '../api'
+import { SourceLink } from '../SourceLink'
 import { checkInfo } from '../Markdown'
 import { decimal, modelName, percent } from '../format'
 import { Badge, Notice, Section, Spinner, type Tone } from '../ui'
@@ -149,9 +150,9 @@ function RunRow({ run, debateId, live, title }: { run: Run; debateId: string; li
         </span>
         {run.task && run.status !== 'done' && <span className="mt-0.5 line-clamp-3 block text-sm text-ink-2">Görev: {run.task}</span>}
         {detail && <span className={`mt-1 line-clamp-3 block text-sm break-words ${run.status === 'failed' ? 'text-danger' : ''}`}>{detail}</span>}
-        {run.source_count > 0 && (
+        {(run.source_count > 0 || run.call_count > 0) && (
           <span className="mt-1 block text-xs text-ink-2">
-            {run.source_count} kaynak · {run.searches.length} arama
+            {[run.source_count > 0 && `${run.source_count} kaynak · ${run.searches.length} arama`, run.call_count > 0 && `${run.call_count} MCP çağrısı`].filter(Boolean).join(' · ')}
           </span>
         )}
       </span>
@@ -219,9 +220,9 @@ export function CheckRow({ check: c }: { check: Check }) {
       <Icon size={18} className={`mt-0.5 shrink-0 ${className}`} aria-hidden />
       <div className="min-w-0 text-sm">
         <p>{c.claim}</p>
-        <a href={c.url} target="_blank" rel="noopener noreferrer nofollow" className="block truncate text-ink-2 underline underline-offset-2 hover:text-ink">
+        <SourceLink url={c.url} className="block max-w-full truncate text-ink-2 underline underline-offset-2 hover:text-ink">
           {c.title || c.url}
-        </a>
+        </SourceLink>
         <p className="text-ink-2">
           {text}
           {c.probability != null && ` · destekleme olasılığı ${percent(c.probability)}`}

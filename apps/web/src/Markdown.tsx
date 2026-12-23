@@ -1,7 +1,8 @@
 import { CircleCheck, CircleHelp, CircleX, Unlink } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Check } from './api'
+import { SourceLink } from './SourceLink'
 
 export const checkInfo = {
   supported: { text: 'Destekliyor', icon: CircleCheck, className: 'text-success' },
@@ -22,15 +23,14 @@ export function Markdown({ text, checks = [] }: { text: string; checks?: Check[]
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        urlTransform={(url) => (url.startsWith('mcp://') ? url : defaultUrlTransform(url))}
         components={{
           a({ node, href = '', children }) {
             const check = checkAt(href, node?.position?.start.offset ?? 0)
             const info = check && checkInfo[check.result]
             return (
               <>
-                <a href={href} target="_blank" rel="noopener noreferrer nofollow">
-                  {children}
-                </a>
+                <SourceLink url={href}>{children}</SourceLink>
                 {info && (
                   <span role="img" aria-label={`Kaynak denetimi: ${info.text}`} title={`Kaynak denetimi: ${info.text}`} className={`ml-1 inline-block align-[-2px] ${info.className}`}>
                     <info.icon size={15} />

@@ -89,6 +89,24 @@ type Evaluation struct {
 	Error    string        `json:"error"`
 }
 
+type McpServer struct {
+	ID            string          `json:"id"`
+	UserID        string          `json:"user_id"`
+	Name          string          `json:"name"`
+	URL           string          `json:"url"`
+	Auth          string          `json:"auth"`
+	Header        string          `json:"header"`
+	ClientID      string          `json:"client_id"`
+	SecretEnc     []byte          `json:"-"`
+	SecretHint    string          `json:"secret_hint"`
+	GrantEnc      []byte          `json:"-"`
+	Status        string          `json:"status"`
+	StatusMessage string          `json:"status_message"`
+	Tools         []model.MCPTool `json:"tools"`
+	RefreshedAt   *time.Time      `json:"refreshed_at"`
+	CreatedAt     time.Time       `json:"created_at"`
+}
+
 type Model struct {
 	ProviderID         string   `json:"provider_id"`
 	ModelID            string   `json:"model_id"`
@@ -149,6 +167,18 @@ type TeamTemplate struct {
 	Agents      []model.Agent   `json:"agents"`
 	CreatedAt   time.Time       `json:"created_at"`
 	UpdatedAt   time.Time       `json:"updated_at"`
+}
+
+type ToolCall struct {
+	DebateID  string    `json:"debate_id"`
+	ID        string    `json:"id"`
+	RunID     string    `json:"run_id"`
+	Server    string    `json:"server"`
+	Tool      string    `json:"tool"`
+	Arguments string    `json:"arguments"`
+	Result    string    `json:"result"`
+	Failed    bool      `json:"failed"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type User struct {

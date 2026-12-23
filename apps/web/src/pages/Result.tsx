@@ -238,10 +238,15 @@ const Expand = ({ title, hint, children }: { title: string; hint: string; childr
   </details>
 )
 
-const Prompt = ({ agent }: { agent: Pick<Agent, 'name' | 'model' | 'prompt'> }) => (
+const Prompt = ({ agent }: { agent: Pick<Agent, 'name' | 'model' | 'prompt' | 'mcp'> }) => (
   <div>
     <p className="flex flex-wrap items-center gap-2 font-semibold">
       {agent.name} <Badge>{modelName(agent.model)}</Badge>
+      {agent.mcp?.map((s) => (
+        <Badge key={s.id} tone="info">
+          MCP: {s.name}
+        </Badge>
+      ))}
     </p>
     <p className="mt-2 rounded-2xl bg-surface-2 p-4 text-sm whitespace-pre-wrap">{agent.prompt}</p>
   </div>

@@ -1,4 +1,4 @@
-import { Bookmark, Folder, List, Monitor, Moon, Scale, Search, Server, SlidersHorizontal, Sparkles, Sun, type LucideIcon } from 'lucide-react'
+import { Bookmark, Folder, List, Monitor, Moon, Plug, Scale, Search, Server, SlidersHorizontal, Sparkles, Sun, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { useDebates } from './api'
@@ -9,6 +9,7 @@ const nav: { to: string; label: string; short: string; icon: LucideIcon }[] = [
   { to: '/takim-sablonlari', label: 'Takım Şablonları', short: 'Takım', icon: Folder },
   { to: '/juri', label: 'Jüri ve Denetçi', short: 'Jüri', icon: Scale },
   { to: '/saglayicilar', label: 'Sağlayıcılar', short: 'Sağlayıcı', icon: Server },
+  { to: '/mcp', label: 'MCP', short: 'MCP', icon: Plug },
   { to: '/ayarlar', label: 'Ayarlar', short: 'Ayarlar', icon: SlidersHorizontal },
 ]
 
@@ -28,9 +29,9 @@ export function Layout() {
             key={to}
             to={to}
             end={to === '/'}
-            className="group flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-center text-[11px] leading-tight font-medium text-ink-2 md:flex-none aria-[current=page]:font-bold aria-[current=page]:text-ink"
+            className="group flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-center md:px-1 text-[11px] leading-tight font-medium text-ink-2 md:flex-none aria-[current=page]:font-bold aria-[current=page]:text-ink"
           >
-            <span className="relative grid h-7 w-12 place-items-center rounded-full transition group-hover:bg-surface-2 group-aria-[current=page]:bg-surface-2 group-aria-[current=page]:text-primary md:h-9 md:w-14">
+            <span className="relative grid h-7 w-11 place-items-center rounded-full transition group-hover:bg-surface-2 group-aria-[current=page]:bg-surface-2 group-aria-[current=page]:text-primary md:h-9 md:w-14">
               <Icon size={19} aria-hidden />
               {to === '/' && running > 0 && (
                 <span className="absolute -top-1 right-0 grid min-w-4.5 place-items-center rounded-full bg-primary px-1 text-[10px] leading-4.5 font-bold text-on-primary" aria-label={`${running} süren münazara`}>

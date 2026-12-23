@@ -45,6 +45,18 @@ Kontroller (`make db` açıkken): `make -j2 test`. SQL sorguları değişince: `
 | `[bakiye]` | Jüri modellerinin bakiyesi biter, münazara durur |
 | `[denk]` | Takımlar eşit puan alır |
 
+Aynı komut sahte MCP sunucuları da açar: `http://localhost:8082/mcp` (giriş istemez), `/sse` (eski taşıma biçimi), `/mcp-token` (token: `mcp-deneme-1234`) ve `/mcp-oauth` (OAuth; izni kendiliğinden verir).
+
+## MCP
+
+**MCP** sekmesinden uzak MCP sunucuları (Streamable HTTP veya SSE) bağlanır; yerel komutla çalışan sunucular desteklenmez.
+
+1. Sunucuyu ekle. Kimlik doğrulama olarak token (istenirse özel başlıkla) veya OAuth seçilebilir. OAuth'ta sunucu otomatik istemci kaydını desteklemiyorsa dönüş adresi `https://ALAN-ADIN/api/mcp/callback` olan bir istemci oluşturup kimliğini gir.
+2. Agent'ların kullanacağı araçları aç. Araçlar kapalı gelir; açık araçlar onay sorulmadan çağrılır.
+3. **Takım Şablonları**'nda lider ve alt agent'lar için hangi sunucuların kullanılacağını seç.
+
+Her çağrının sonucu saklanır. Raporlar sonuca `mcp://` linkiyle atıf yapar, denetçi iddiayı bu sonuçla karşılaştırır.
+
 ## Kod haritası (`apps/api/internal`)
 
 | Paket | Görevi |
@@ -69,7 +81,7 @@ Tamamlanan her iş veritabanına yazılır. Sunucu yeniden başlarsa münazara k
    ENCRYPTION_KEY=<en az 32 karakter>
    BASIC_AUTH=<kullanici:parola>
    ```
-   - `ENCRYPTION_KEY` sağlayıcı token'larını şifreler. `openssl rand -base64 32` ile üret ve sakla: değişirse token'ların yeniden girilmesi gerekir.
+   - `ENCRYPTION_KEY` sağlayıcı token'larını ve MCP giriş bilgilerini şifreler. `openssl rand -base64 32` ile üret ve sakla: değişirse token'ların yeniden girilmesi gerekir.
    - `BASIC_AUTH` bütün siteyi parolayla korur. Uygulamada giriş ekranı olmadığı için bunu boş bırakırsan adresi bilen herkes senin bakiyenle münazara başlatabilir. Parolada `$` kullanma; Compose onu değişken sanar.
 5. **Domains** sekmesinde alan adını ekle. Servis: `kolegyum-web`, port: `80`, HTTPS açık. API'ye alan adı verme.
 6. **Deploy**'a bas. `https://alan-adin/api/health` adresi `{"database":"ok","status":"ok"}` döndürmeli.

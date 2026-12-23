@@ -21,6 +21,22 @@ type Agent struct {
 	Prompt string    `json:"prompt"`
 	Model  *ModelRef `json:"model"`
 	Tools  []string  `json:"tools"`
+	MCP    []MCPRef  `json:"mcp,omitempty"` // agent'ın kullanabileceği MCP sunucuları
+}
+
+type MCPRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"` // yalnızca münazara kopyasında dolar
+}
+
+// MCPTool bir MCP sunucusunun sunduğu araçtır. Yalnızca Enabled olanlar agent'lara verilir.
+type MCPTool struct {
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Schema      any    `json:"schema"`
+	ReadOnly    bool   `json:"read_only"` // sunucunun beyanı: veri değiştirmez
+	Enabled     bool   `json:"enabled"`
 }
 
 const (

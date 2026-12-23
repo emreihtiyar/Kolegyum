@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -81,9 +82,16 @@ func (in *teamTemplateInput) validate() error {
 			}
 		}
 		agent.Tools = tools
+		servers := []model.MCPRef{}
+		for _, ref := range agent.MCP {
+			if ref = (model.MCPRef{ID: ref.ID}); ref.ID != "" && !slices.Contains(servers, ref) {
+				servers = append(servers, ref)
+			}
+		}
+		agent.MCP = servers
 	}
 	check("leader", &in.Leader)
-	in.Leader.Tools = []string{} // lider araştırma yapmaz
+	in.Leader.Tools = []string{} // lider web'de araştırma yapmaz; MCP kullanabilir
 	for i := range in.Agents {
 		check(fmt.Sprintf("agents.%d", i), &in.Agents[i])
 	}

@@ -20,6 +20,9 @@ sql:
           - { db_type: pg_catalog.timestamptz, go_type: time.Time }
           - { db_type: pg_catalog.timestamptz, nullable: true, go_type: { import: time, type: Time, pointer: true } }
           - { column: providers.token_enc, go_type: { type: "[]byte" }, go_struct_tag: 'json:"-"' }
+          - { column: mcp_servers.secret_enc, go_type: { type: "[]byte" }, go_struct_tag: 'json:"-"' }
+          - { column: mcp_servers.grant_enc, go_type: { type: "[]byte" }, go_struct_tag: 'json:"-"' }
+          - { column: mcp_servers.tools, go_type: { import: kolegyum/internal/model, type: MCPTool, slice: true } }
           - { column: team_templates.model, go_type: { import: kolegyum/internal/model, type: ModelRef, pointer: true } }
           - { column: team_templates.leader, go_type: { import: kolegyum/internal/model, type: Agent } }
           - { column: team_templates.agents, go_type: { import: kolegyum/internal/model, type: Agent, slice: true } }

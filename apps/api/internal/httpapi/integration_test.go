@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"kolegyum/internal/db"
 	"kolegyum/internal/engine"
 	"kolegyum/internal/fake"
+	"kolegyum/internal/mcp"
 	"kolegyum/internal/model"
 	"kolegyum/internal/secret"
 	"kolegyum/internal/store"
@@ -104,11 +106,12 @@ func TestDebates(t *testing.T) {
 	}
 	box, _ := secret.New(strings.Repeat("k", 32))
 	hub := engine.NewHub()
-	eng := engine.New(pool, box, webpage.New(true), hub)
+	servers := mcp.New(pool, box, webpage.NewClient(true))
+	eng := engine.New(pool, box, webpage.New(true), servers, hub)
 	stopped := make(chan struct{})
 	go func() { eng.Run(ctx); close(stopped) }()
 	provider := httptest.NewServer(fake.Handler("gizli-token-1234", 5*time.Millisecond))
-	server := httptest.NewServer(New(Deps{DB: pool, Pool: pool, Box: box, Engine: eng, Hub: hub, Closing: ctx.Done()}))
+	server := httptest.NewServer(New(Deps{DB: pool, Pool: pool, Box: box, Engine: eng, MCP: servers, Hub: hub, Closing: ctx.Done()}))
 	t.Cleanup(func() {
 		cancel()
 		<-stopped
@@ -305,4 +308,171 @@ func TestDebates(t *testing.T) {
 			t.Fatalf("%v", places)
 		}
 	})
+
+	t.Run("MCP", func(t *testing.T) { testMCP(t, c, provider.URL, templates[0], setup, start) })
+}
+
+func testMCP(t *testing.T, c client, remote string, template store.TeamTemplate, setup func(string, int) model.Setup, start func(model.Setup) string) {
+	add := func(name, path, auth string, secret any) store.McpServer {
+		t.Helper()
+		var s store.McpServer
+		if code := c.do("POST", "/mcp", map[string]any{"name": name, "url": remote + path, "auth": auth, "secret": secret}, &s); code != 200 {
+			t.Fatalf("%s eklenemedi: %d", name, code)
+		}
+		return s
+	}
+	status := func(s store.McpServer, want string, tools int) {
+		t.Helper()
+		if s.Status != want || len(s.Tools) != tools {
+			t.Fatalf("%s: durum %q (%s), %d araç", s.Name, s.Status, s.StatusMessage, len(s.Tools))
+		}
+	}
+
+	open := add("Notlar", "/mcp", "none", nil)
+	status(open, "ok", 2)
+	if open.Tools[0].Enabled || !open.Tools[0].ReadOnly || open.Tools[1].ReadOnly {
+		t.Fatalf("araçlar kapalı gelmeli: %+v", open.Tools)
+	}
+	status(add("Eski", "/sse", "none", nil), "ok", 2)
+	status(add("Girişsiz", "/mcp-token", "none", nil), "needs_auth", 0)
+	status(add("Yanlış", "/mcp-token", "token", "hatalı-token"), "bad_token", 0)
+	status(add("Yok", "/bulunmayan", "none", nil), "error", 0)
+	locked := add("Kilitli", "/mcp-token", "token", fake.MCPToken)
+	status(locked, "ok", 2)
+	if locked.SecretHint != "••••1234" {
+		t.Fatalf("ipucu %q", locked.SecretHint)
+	}
+	if code := c.do("PUT", "/mcp/"+locked.ID, map[string]any{"name": "Kilitli", "url": "http://baska.test/mcp", "auth": "token"}, nil); code != 422 {
+		t.Fatalf("adres değişince token yeniden istenmeli: %d", code)
+	}
+
+	var leaked atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { leaked.Store(true) }))
+	defer other.Close()
+	redirect := http.RedirectHandler(other.URL, http.StatusTemporaryRedirect)
+	for name, handler := range map[string]http.HandlerFunc{
+		"Yönlenen": redirect.ServeHTTP,
+		"Eski yönlenen": func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet { // SSE'ye düşürür
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = fmt.Fprintf(w, "event: endpoint\ndata: %s/mesaj\n\n", other.URL)
+		},
+	} {
+		redirecting := httptest.NewServer(handler)
+		defer redirecting.Close()
+		var moved store.McpServer
+		c.do("POST", "/mcp", map[string]any{"name": name, "url": redirecting.URL, "auth": "token", "secret": "gizli"}, &moved)
+		if status(moved, "error", 0); leaked.Load() {
+			t.Fatalf("%s: istek başka sunucuya gitmemeli", name)
+		}
+	}
+
+	// OAuth: giriş, dönüş, yenileme ve iptal.
+	oauth := add("Girişli", "/mcp-oauth", "oauth", nil)
+	status(oauth, "needs_login", 0)
+	req, _ := http.NewRequest("POST", c.url+"/api/mcp/"+oauth.ID+"/login", nil)
+	req.Header.Set("Origin", c.url)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var login struct{ URL string }
+	_ = json.NewDecoder(res.Body).Decode(&login)
+	_ = res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(login.URL, "code_challenge=") {
+		t.Fatalf("giriş başlamadı: %d %q", res.StatusCode, login.URL)
+	}
+	// Tarayıcı gibi yönlendirmeleri izler; son adres arayüz sayfasıdır.
+	res, err = http.Get(login.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if got := res.Request.URL.Query().Get("baglandi"); got != oauth.ID {
+		t.Fatalf("giriş dönüşü: %s", res.Request.URL)
+	}
+	refresh := func() (s store.McpServer) {
+		c.do("POST", "/mcp/"+oauth.ID+"/refresh", nil, &s)
+		return s
+	}
+	status(refresh(), "ok", 2)
+	cancel := func(query string) {
+		res, err := http.Post(remote+"/oauth/iptal"+query, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+	}
+	cancel("")
+	status(refresh(), "ok", 2) // reddedilen token yenilenir
+	if res, err := http.Get(c.url + "/api/mcp/callback?state=uydurma&code=x"); err != nil || res.Request.URL.Query().Get("hata") == "" {
+		t.Fatalf("bilinmeyen dönüş reddedilmeli: %v", err)
+	}
+
+	// Yalnızca lider ve ilk alt agent MCP kullanır; yalnızca açık araç verilir.
+	for _, s := range []store.McpServer{open, oauth} {
+		var saved store.McpServer
+		c.do("PUT", "/mcp/"+s.ID+"/tools", map[string]any{"enabled": []string{"not_ara"}}, &saved)
+		if !saved.Tools[0].Enabled || saved.Tools[1].Enabled {
+			t.Fatalf("araç seçimi: %+v", saved.Tools)
+		}
+	}
+	template.Leader.MCP = []model.MCPRef{{ID: open.ID}}
+	template.Agents[0].MCP = []model.MCPRef{{ID: oauth.ID}}
+	template.Agents[0].Tools = []string{}
+	var stored store.TeamTemplate
+	if code := c.do("PUT", "/team-templates/"+template.ID, template, &stored); code != 200 || len(stored.Leader.MCP) != 1 {
+		t.Fatalf("şablon %d %+v", code, stored.Leader)
+	}
+	var places []string
+	if c.do("GET", "/mcp/"+oauth.ID+"/usage", nil, &places); len(places) != 1 {
+		t.Fatalf("kullanım %v", places)
+	}
+	id := start(setup("MCP'li konu", 2))
+	d := c.wait(id, finished)
+	if d.Status != "completed" {
+		t.Fatalf("%s %v", d.Status, d.Error)
+	}
+	for _, run := range d.Runs {
+		want := int32(0)
+		if run.TeamIdx == 0 && (run.Kind != "research" || run.AgentIdx == 0) {
+			want = 1
+		}
+		if run.Kind == "presentation" {
+			want = 0 // sahte model sunumda araç kullanmaz
+		}
+		if run.CallCount != want || run.Status != "done" {
+			t.Fatalf("%d. takım %s %d: %d çağrı, %s", run.TeamIdx, run.Kind, run.AgentIdx, run.CallCount, run.Error)
+		}
+	}
+	found := false
+	for _, check := range d.Checks {
+		if call, ok := strings.CutPrefix(check.URL, "mcp://"); ok {
+			found = true
+			var saved store.ToolCall
+			c.do("GET", "/debates/"+id+"/tool-calls/"+call, nil, &saved)
+			if check.Result != "supported" || saved.Tool != "not_ara" || !strings.Contains(saved.Result, "8 güne") {
+				t.Fatalf("MCP kaynağı %+v %+v", check, saved)
+			}
+		}
+	}
+	for _, run := range d.Runs {
+		if run.TeamIdx == 0 && run.Kind == "presentation" {
+			var report struct {
+				Calls []store.ToolCall `json:"tool_calls"`
+			}
+			if c.do("GET", "/reports/"+run.ID, nil, &report); len(report.Calls) != 1 {
+				t.Fatalf("sunumda liderin hazırlık çağrısı görünmeli: %+v", report.Calls)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("MCP sonucu denetlenmedi")
+	}
+
+	cancel("?hepsi=1")
+	status(refresh(), "needs_login", 2)
 }

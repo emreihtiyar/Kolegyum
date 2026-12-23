@@ -114,6 +114,44 @@ func (q *Queries) AddCost(ctx context.Context, arg AddCostParams) error {
 	return err
 }
 
+const addToolCall = `-- name: AddToolCall :exec
+INSERT INTO tool_calls (debate_id, id, run_id, server, tool, arguments, result, failed) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type AddToolCallParams struct {
+	DebateID  string `json:"debate_id"`
+	ID        string `json:"id"`
+	RunID     string `json:"run_id"`
+	Server    string `json:"server"`
+	Tool      string `json:"tool"`
+	Arguments string `json:"arguments"`
+	Result    string `json:"result"`
+	Failed    bool   `json:"failed"`
+}
+
+func (q *Queries) AddToolCall(ctx context.Context, arg AddToolCallParams) error {
+	_, err := q.db.Exec(ctx, addToolCall,
+		arg.DebateID,
+		arg.ID,
+		arg.RunID,
+		arg.Server,
+		arg.Tool,
+		arg.Arguments,
+		arg.Result,
+		arg.Failed,
+	)
+	return err
+}
+
+const clearToolCalls = `-- name: ClearToolCalls :exec
+DELETE FROM tool_calls WHERE run_id = $1
+`
+
+func (q *Queries) ClearToolCalls(ctx context.Context, runID string) error {
+	_, err := q.db.Exec(ctx, clearToolCalls, runID)
+	return err
+}
+
 const completeDebate = `-- name: CompleteDebate :execrows
 UPDATE debates SET status = 'completed', step = 'decision', winner = $2, end_reason = $3, verdict = $4, finished_at = now()
 WHERE id = $1 AND status = 'running'
@@ -228,6 +266,54 @@ func (q *Queries) CreateDebateTemplate(ctx context.Context, arg CreateDebateTemp
 		&i.Setup,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createMCPServer = `-- name: CreateMCPServer :one
+INSERT INTO mcp_servers (user_id, name, url, auth, header, client_id, secret_enc, secret_hint)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at
+`
+
+type CreateMCPServerParams struct {
+	UserID     string `json:"user_id"`
+	Name       string `json:"name"`
+	URL        string `json:"url"`
+	Auth       string `json:"auth"`
+	Header     string `json:"header"`
+	ClientID   string `json:"client_id"`
+	SecretEnc  []byte `json:"-"`
+	SecretHint string `json:"secret_hint"`
+}
+
+func (q *Queries) CreateMCPServer(ctx context.Context, arg CreateMCPServerParams) (McpServer, error) {
+	row := q.db.QueryRow(ctx, createMCPServer,
+		arg.UserID,
+		arg.Name,
+		arg.URL,
+		arg.Auth,
+		arg.Header,
+		arg.ClientID,
+		arg.SecretEnc,
+		arg.SecretHint,
+	)
+	var i McpServer
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.URL,
+		&i.Auth,
+		&i.Header,
+		&i.ClientID,
+		&i.SecretEnc,
+		&i.SecretHint,
+		&i.GrantEnc,
+		&i.Status,
+		&i.StatusMessage,
+		&i.Tools,
+		&i.RefreshedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -461,6 +547,23 @@ func (q *Queries) DeleteFetchedModels(ctx context.Context, providerID string) er
 	return err
 }
 
+const deleteMCPServer = `-- name: DeleteMCPServer :execrows
+DELETE FROM mcp_servers WHERE id = $1 AND user_id = $2
+`
+
+type DeleteMCPServerParams struct {
+	ID     string `json:"id"`
+	UserID string `json:"user_id"`
+}
+
+func (q *Queries) DeleteMCPServer(ctx context.Context, arg DeleteMCPServerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMCPServer, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteManualModel = `-- name: DeleteManualModel :execrows
 DELETE FROM models m USING providers p
 WHERE m.provider_id = p.id AND p.user_id = $1 AND m.provider_id = $2 AND m.model_id = $3 AND m.manual
@@ -514,6 +617,42 @@ func (q *Queries) DeleteTeamTemplate(ctx context.Context, arg DeleteTeamTemplate
 	return result.RowsAffected(), nil
 }
 
+const enableMCPTools = `-- name: EnableMCPTools :one
+UPDATE mcp_servers SET tools = (
+    SELECT coalesce(jsonb_agg(t || jsonb_build_object('enabled', t ->> 'name' = ANY ($3::text[])) ORDER BY n), '[]')
+    FROM jsonb_array_elements(tools) WITH ORDINALITY AS x (t, n)
+) WHERE id = $1 AND user_id = $2 RETURNING id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at
+`
+
+type EnableMCPToolsParams struct {
+	ID      string   `json:"id"`
+	UserID  string   `json:"user_id"`
+	Enabled []string `json:"enabled"`
+}
+
+func (q *Queries) EnableMCPTools(ctx context.Context, arg EnableMCPToolsParams) (McpServer, error) {
+	row := q.db.QueryRow(ctx, enableMCPTools, arg.ID, arg.UserID, arg.Enabled)
+	var i McpServer
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.URL,
+		&i.Auth,
+		&i.Header,
+		&i.ClientID,
+		&i.SecretEnc,
+		&i.SecretHint,
+		&i.GrantEnc,
+		&i.Status,
+		&i.StatusMessage,
+		&i.Tools,
+		&i.RefreshedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const failDebate = `-- name: FailDebate :exec
 UPDATE debates SET status = 'error', error = $2 WHERE id = $1 AND status = 'running'
 `
@@ -540,6 +679,35 @@ type FailRunParams struct {
 func (q *Queries) FailRun(ctx context.Context, arg FailRunParams) error {
 	_, err := q.db.Exec(ctx, failRun, arg.ID, arg.Error)
 	return err
+}
+
+const findToolCall = `-- name: FindToolCall :one
+SELECT c.debate_id, c.id, c.run_id, c.server, c.tool, c.arguments, c.result, c.failed, c.created_at FROM tool_calls c JOIN agent_runs r ON r.id = c.run_id
+WHERE c.debate_id = $1 AND r.team_idx = $2 AND NOT c.failed AND strpos(c.result, $3::text) > 0
+ORDER BY c.created_at DESC LIMIT 1
+`
+
+type FindToolCallParams struct {
+	DebateID string `json:"debate_id"`
+	TeamIdx  int32  `json:"team_idx"`
+	Text     string `json:"text"`
+}
+
+func (q *Queries) FindToolCall(ctx context.Context, arg FindToolCallParams) (ToolCall, error) {
+	row := q.db.QueryRow(ctx, findToolCall, arg.DebateID, arg.TeamIdx, arg.Text)
+	var i ToolCall
+	err := row.Scan(
+		&i.DebateID,
+		&i.ID,
+		&i.RunID,
+		&i.Server,
+		&i.Tool,
+		&i.Arguments,
+		&i.Result,
+		&i.Failed,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const finishRound = `-- name: FinishRound :exec
@@ -631,6 +799,38 @@ func (q *Queries) GetDebateState(ctx context.Context, id string) (GetDebateState
 	row := q.db.QueryRow(ctx, getDebateState, id)
 	var i GetDebateStateRow
 	err := row.Scan(&i.Status, &i.StopRequested)
+	return i, err
+}
+
+const getMCPServer = `-- name: GetMCPServer :one
+SELECT id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at FROM mcp_servers WHERE id = $1 AND user_id = $2
+`
+
+type GetMCPServerParams struct {
+	ID     string `json:"id"`
+	UserID string `json:"user_id"`
+}
+
+func (q *Queries) GetMCPServer(ctx context.Context, arg GetMCPServerParams) (McpServer, error) {
+	row := q.db.QueryRow(ctx, getMCPServer, arg.ID, arg.UserID)
+	var i McpServer
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.URL,
+		&i.Auth,
+		&i.Header,
+		&i.ClientID,
+		&i.SecretEnc,
+		&i.SecretHint,
+		&i.GrantEnc,
+		&i.Status,
+		&i.StatusMessage,
+		&i.Tools,
+		&i.RefreshedAt,
+		&i.CreatedAt,
+	)
 	return i, err
 }
 
@@ -809,6 +1009,33 @@ func (q *Queries) GetTeamTemplate(ctx context.Context, arg GetTeamTemplateParams
 		&i.Agents,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getToolCall = `-- name: GetToolCall :one
+SELECT c.debate_id, c.id, c.run_id, c.server, c.tool, c.arguments, c.result, c.failed, c.created_at FROM tool_calls c JOIN debates d ON d.id = c.debate_id WHERE c.debate_id = $1 AND c.id = $2 AND d.user_id = $3
+`
+
+type GetToolCallParams struct {
+	DebateID string `json:"debate_id"`
+	ID       string `json:"id"`
+	UserID   string `json:"user_id"`
+}
+
+func (q *Queries) GetToolCall(ctx context.Context, arg GetToolCallParams) (ToolCall, error) {
+	row := q.db.QueryRow(ctx, getToolCall, arg.DebateID, arg.ID, arg.UserID)
+	var i ToolCall
+	err := row.Scan(
+		&i.DebateID,
+		&i.ID,
+		&i.RunID,
+		&i.Server,
+		&i.Tool,
+		&i.Arguments,
+		&i.Result,
+		&i.Failed,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -1010,6 +1237,46 @@ func (q *Queries) ListEvaluations(ctx context.Context, debateID string) ([]Evalu
 	return items, nil
 }
 
+const listMCPServers = `-- name: ListMCPServers :many
+SELECT id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at FROM mcp_servers WHERE user_id = $1 ORDER BY created_at
+`
+
+func (q *Queries) ListMCPServers(ctx context.Context, userID string) ([]McpServer, error) {
+	rows, err := q.db.Query(ctx, listMCPServers, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []McpServer{}
+	for rows.Next() {
+		var i McpServer
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.URL,
+			&i.Auth,
+			&i.Header,
+			&i.ClientID,
+			&i.SecretEnc,
+			&i.SecretHint,
+			&i.GrantEnc,
+			&i.Status,
+			&i.StatusMessage,
+			&i.Tools,
+			&i.RefreshedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listModels = `-- name: ListModels :many
 SELECT m.provider_id, m.model_id, m.name, m.kind, m.context_length, m.price_in, m.price_out, m.supports_tools, m.supports_structured, m.manual, p.name AS provider_name FROM models m JOIN providers p ON p.id = m.provider_id
 WHERE p.user_id = $1 ORDER BY p.created_at, m.name
@@ -1148,8 +1415,9 @@ func (q *Queries) ListRounds(ctx context.Context, debateID string) ([]Round, err
 
 const listRunSummaries = `-- name: ListRunSummaries :many
 SELECT id, round, team_idx, kind, agent_idx, role, model, status, task, activity, summary, plan, searches,
-       jsonb_array_length(sources) AS source_count, error, started_at, finished_at
-FROM agent_runs WHERE debate_id = $1 ORDER BY round, team_idx, kind, agent_idx
+       jsonb_array_length(sources) AS source_count, (SELECT count(*) FROM tool_calls c WHERE c.run_id = agent_runs.id)::int AS call_count,
+       error, started_at, finished_at
+FROM agent_runs WHERE agent_runs.debate_id = $1 ORDER BY round, team_idx, kind, agent_idx
 `
 
 type ListRunSummariesRow struct {
@@ -1167,6 +1435,7 @@ type ListRunSummariesRow struct {
 	Plan        *model.Plan `json:"plan"`
 	Searches    []string    `json:"searches"`
 	SourceCount int32       `json:"source_count"`
+	CallCount   int32       `json:"call_count"`
 	Error       string      `json:"error"`
 	StartedAt   *time.Time  `json:"started_at"`
 	FinishedAt  *time.Time  `json:"finished_at"`
@@ -1196,6 +1465,7 @@ func (q *Queries) ListRunSummaries(ctx context.Context, debateID string) ([]List
 			&i.Plan,
 			&i.Searches,
 			&i.SourceCount,
+			&i.CallCount,
 			&i.Error,
 			&i.StartedAt,
 			&i.FinishedAt,
@@ -1395,6 +1665,70 @@ func (q *Queries) ListTeamsOfUser(ctx context.Context, userID string) ([]DebateT
 	return items, nil
 }
 
+const listToolCalls = `-- name: ListToolCalls :many
+SELECT c.debate_id, c.id, c.run_id, c.server, c.tool, c.arguments, c.result, c.failed, c.created_at FROM tool_calls c JOIN agent_runs r ON r.id = c.run_id JOIN agent_runs own ON own.id = $1
+WHERE r.id = own.id OR (own.kind = 'presentation' AND r.kind = 'plan' AND r.debate_id = own.debate_id AND r.round = own.round AND r.team_idx = own.team_idx)
+ORDER BY c.created_at
+`
+
+// Sunumda liderin plan öncesi hazırlık çağrıları da gösterilir.
+func (q *Queries) ListToolCalls(ctx context.Context, id string) ([]ToolCall, error) {
+	rows, err := q.db.Query(ctx, listToolCalls, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ToolCall{}
+	for rows.Next() {
+		var i ToolCall
+		if err := rows.Scan(
+			&i.DebateID,
+			&i.ID,
+			&i.RunID,
+			&i.Server,
+			&i.Tool,
+			&i.Arguments,
+			&i.Result,
+			&i.Failed,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockMCPServer = `-- name: LockMCPServer :one
+SELECT id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at FROM mcp_servers WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockMCPServer(ctx context.Context, id string) (McpServer, error) {
+	row := q.db.QueryRow(ctx, lockMCPServer, id)
+	var i McpServer
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.URL,
+		&i.Auth,
+		&i.Header,
+		&i.ClientID,
+		&i.SecretEnc,
+		&i.SecretHint,
+		&i.GrantEnc,
+		&i.Status,
+		&i.StatusMessage,
+		&i.Tools,
+		&i.RefreshedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const markModelsRefreshed = `-- name: MarkModelsRefreshed :exec
 UPDATE providers SET models_refreshed_at = now() WHERE id = $1
 `
@@ -1529,6 +1863,85 @@ func (q *Queries) SetEvaluation(ctx context.Context, arg SetEvaluationParams) er
 		arg.Error,
 	)
 	return err
+}
+
+const setMCPGrant = `-- name: SetMCPGrant :exec
+UPDATE mcp_servers SET grant_enc = $2 WHERE id = $1
+`
+
+type SetMCPGrantParams struct {
+	ID       string `json:"id"`
+	GrantEnc []byte `json:"-"`
+}
+
+func (q *Queries) SetMCPGrant(ctx context.Context, arg SetMCPGrantParams) error {
+	_, err := q.db.Exec(ctx, setMCPGrant, arg.ID, arg.GrantEnc)
+	return err
+}
+
+const setMCPStatus = `-- name: SetMCPStatus :one
+UPDATE mcp_servers SET status = $2, status_message = $3 WHERE id = $1 RETURNING id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at
+`
+
+type SetMCPStatusParams struct {
+	ID            string `json:"id"`
+	Status        string `json:"status"`
+	StatusMessage string `json:"status_message"`
+}
+
+func (q *Queries) SetMCPStatus(ctx context.Context, arg SetMCPStatusParams) (McpServer, error) {
+	row := q.db.QueryRow(ctx, setMCPStatus, arg.ID, arg.Status, arg.StatusMessage)
+	var i McpServer
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.URL,
+		&i.Auth,
+		&i.Header,
+		&i.ClientID,
+		&i.SecretEnc,
+		&i.SecretHint,
+		&i.GrantEnc,
+		&i.Status,
+		&i.StatusMessage,
+		&i.Tools,
+		&i.RefreshedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const setMCPTools = `-- name: SetMCPTools :one
+UPDATE mcp_servers SET tools = $2, status = 'ok', status_message = '', refreshed_at = now() WHERE id = $1 RETURNING id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at
+`
+
+type SetMCPToolsParams struct {
+	ID    string          `json:"id"`
+	Tools []model.MCPTool `json:"tools"`
+}
+
+func (q *Queries) SetMCPTools(ctx context.Context, arg SetMCPToolsParams) (McpServer, error) {
+	row := q.db.QueryRow(ctx, setMCPTools, arg.ID, arg.Tools)
+	var i McpServer
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.URL,
+		&i.Auth,
+		&i.Header,
+		&i.ClientID,
+		&i.SecretEnc,
+		&i.SecretHint,
+		&i.GrantEnc,
+		&i.Status,
+		&i.StatusMessage,
+		&i.Tools,
+		&i.RefreshedAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const setProviderStatus = `-- name: SetProviderStatus :exec
@@ -1726,6 +2139,60 @@ func (q *Queries) UpdateDebateTemplate(ctx context.Context, arg UpdateDebateTemp
 		&i.Setup,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateMCPServer = `-- name: UpdateMCPServer :one
+UPDATE mcp_servers SET name = $3, url = $4, auth = $5, header = $6, client_id = $7, secret_enc = $8, secret_hint = $9, grant_enc = $10, tools = $11
+WHERE id = $1 AND user_id = $2 RETURNING id, user_id, name, url, auth, header, client_id, secret_enc, secret_hint, grant_enc, status, status_message, tools, refreshed_at, created_at
+`
+
+type UpdateMCPServerParams struct {
+	ID         string          `json:"id"`
+	UserID     string          `json:"user_id"`
+	Name       string          `json:"name"`
+	URL        string          `json:"url"`
+	Auth       string          `json:"auth"`
+	Header     string          `json:"header"`
+	ClientID   string          `json:"client_id"`
+	SecretEnc  []byte          `json:"-"`
+	SecretHint string          `json:"secret_hint"`
+	GrantEnc   []byte          `json:"-"`
+	Tools      []model.MCPTool `json:"tools"`
+}
+
+func (q *Queries) UpdateMCPServer(ctx context.Context, arg UpdateMCPServerParams) (McpServer, error) {
+	row := q.db.QueryRow(ctx, updateMCPServer,
+		arg.ID,
+		arg.UserID,
+		arg.Name,
+		arg.URL,
+		arg.Auth,
+		arg.Header,
+		arg.ClientID,
+		arg.SecretEnc,
+		arg.SecretHint,
+		arg.GrantEnc,
+		arg.Tools,
+	)
+	var i McpServer
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.URL,
+		&i.Auth,
+		&i.Header,
+		&i.ClientID,
+		&i.SecretEnc,
+		&i.SecretHint,
+		&i.GrantEnc,
+		&i.Status,
+		&i.StatusMessage,
+		&i.Tools,
+		&i.RefreshedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }

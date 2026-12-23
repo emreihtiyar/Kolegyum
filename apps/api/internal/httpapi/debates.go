@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -161,6 +162,10 @@ func (a *api) prepare(ctx context.Context, user string, in model.Setup) (model.S
 	if err != nil {
 		return setup, err
 	}
+	servers, err := a.q.ListMCPServers(ctx, user)
+	if err != nil {
+		return setup, err
+	}
 	var p problems
 
 	find := func(field, kind string, ref *model.ModelRef) *model.ModelRef {
@@ -229,6 +234,14 @@ func (a *api) prepare(ctx context.Context, user string, in model.Setup) (model.S
 			if len(p) > before && before > 0 && p[before-1].Field == p[before].Field {
 				p = p[:before] // aynı takım için aynı uyarı bir kez yazılır
 			}
+			// Sonradan silinen sunucular kopyaya alınmaz.
+			var chosen []model.MCPRef
+			for _, s := range servers {
+				if slices.ContainsFunc(agent.MCP, func(ref model.MCPRef) bool { return ref.ID == s.ID }) {
+					chosen = append(chosen, model.MCPRef{ID: s.ID, Name: s.Name})
+				}
+			}
+			agent.MCP = chosen
 			return agent
 		}
 		leader := resolve(tpl.Leader)
@@ -288,7 +301,14 @@ func (a *api) getDebate(w http.ResponseWriter, r *http.Request) error {
 
 func (a *api) getReport(w http.ResponseWriter, r *http.Request) error {
 	run, err := a.q.GetRunByID(r.Context(), store.GetRunByIDParams{ID: chi.URLParam(r, "id"), UserID: userOf(r)})
-	return respond(w, run, err)
+	if err != nil {
+		return err
+	}
+	calls, err := a.q.ListToolCalls(r.Context(), run.ID)
+	return respond(w, struct {
+		store.AgentRun
+		ToolCalls []store.ToolCall `json:"tool_calls"`
+	}{run, calls}, err)
 }
 
 func (a *api) deleteDebate(w http.ResponseWriter, r *http.Request) error {

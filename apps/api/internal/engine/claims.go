@@ -10,7 +10,7 @@ type claim struct{ text, url, title string }
 const maxClaims = 20
 
 var (
-	link    = regexp.MustCompile(`\[([^\]\n]+)\]\((https?://(?:[^\s()]|\([^\s()]*\))+)(?:\s+"[^"]*")?\)`)
+	link    = regexp.MustCompile(`\[([^\]\n]+)\]\(((?:https?|mcp)://(?:[^\s()]|\([^\s()]*\))+)(?:\s+"[^"]*")?\)`)
 	marker  = regexp.MustCompile(`^(?:#{1,6}|[-*+]|\d+[.)]|>)\s+`)
 	cleaner = strings.NewReplacer("**", "", "__", "", "`", "")
 )

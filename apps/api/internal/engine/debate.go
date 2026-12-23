@@ -155,7 +155,6 @@ func (r *round) planAll(ctx context.Context) (map[int]*model.Plan, error) {
 func (r *round) plan(ctx context.Context, team int) (*model.Plan, error) {
 	setup := r.setup.Teams[team]
 	res, err := r.ensure(ctx, job{team: team, kind: "plan", agent: *setup.Leader}, func(ctx context.Context, w *worker) (output, error) {
-		w.activity(ctx, "Görevleri dağıtıyor")
 		names := make([]string, len(setup.Agents))
 		for i, a := range setup.Agents {
 			names[i] = fmt.Sprintf("%d. %s", i+1, a.Name)
@@ -164,9 +163,17 @@ func (r *round) plan(ctx context.Context, team int) (*model.Plan, error) {
 		if r.n > 1 {
 			extra = "\nGörüşün değiştiyse \"position\" alanına yeni hâlini yaz; jüri ve rakipler bunu görecek."
 		}
-		user := r.briefing(team) + "\n" + fmt.Sprintf(planTask, extra, strings.Join(names, "\n"))
+		notes, err := r.leaderNotes(ctx, w, team)
+		if ctx.Err() != nil {
+			return output{}, ctx.Err()
+		}
+		if err != nil { // hazırlık isteğe bağlıdır; plan onsuz da yapılabilir
+			slog.Warn("lider MCP'den not toplayamadı", "debate", r.d.ID, "team", team, "error", err)
+		}
+		w.activity(ctx, "Görevleri dağıtıyor")
+		user := r.briefing(team) + section("MCP araçlarıyla topladığın notlar", notes) + "\n" + fmt.Sprintf(planTask, extra, strings.Join(names, "\n"))
 		var plan model.Plan
-		err := r.askJSON(ctx, w.target, r.system(team, *setup.Leader), user, planSchema, func(text string) error {
+		err = r.askJSON(ctx, w.target, r.system(team, *setup.Leader), user, planSchema, func(text string) error {
 			plan = model.Plan{}
 			if err := llm.ParseJSON(text, &plan); err != nil {
 				return err
@@ -194,6 +201,18 @@ func (r *round) plan(ctx context.Context, team int) (*model.Plan, error) {
 		return nil, fmt.Errorf("%s lideri plan yapamadı: %w", setup.Name, err)
 	}
 	return res.Plan, nil
+}
+
+// leaderNotes liderin plan yapmadan önce MCP araçlarıyla bilgi toplamasını sağlar. Aracı yoksa
+// model çağrısı yapmaz.
+func (r *round) leaderNotes(ctx context.Context, w *worker, team int) (string, error) {
+	leader := *r.setup.Teams[team].Leader
+	box := r.toolbox(ctx, w, leader)
+	defer box.close()
+	if len(box.order) == 0 {
+		return "", nil
+	}
+	return r.work(ctx, w, box, r.system(team, leader), r.briefing(team)+"\n"+fmt.Sprintf(notesTask, strings.Join(box.access, "\n- ")), "Planı için bilgi topluyor")
 }
 
 // applyWithdrawals çekilen takımları işaretler. Hepsi çekilmek isterse öndeki takım kalır;
@@ -314,7 +333,8 @@ func (r *round) researchTeam(ctx context.Context, team int, plan *model.Plan) ([
 func (r *round) present(ctx context.Context, team int, plan *model.Plan, reports []store.AgentRun) (store.AgentRun, error) {
 	setup := r.setup.Teams[team]
 	run, err := r.ensure(ctx, job{team: team, kind: "presentation", agent: *setup.Leader}, func(ctx context.Context, w *worker) (output, error) {
-		w.activity(ctx, "Sunumu yazıyor")
+		box := r.toolbox(ctx, w, *setup.Leader)
+		defer box.close()
 		var text strings.Builder
 		for _, rep := range reports {
 			if rep.Status == "done" {
@@ -328,7 +348,11 @@ func (r *round) present(ctx context.Context, team int, plan *model.Plan, reports
 		if r.n > 1 {
 			extra = "\n- \"## Rakiplere cevap\" başlığında rakiplerin en güçlü argümanlarına doğrudan cevap ver.\n- \"## Bu turda değişenler\" başlığında savunmanda neyi değiştirdiğini ve jürinin belirttiği hangi eksikleri giderdiğini yaz."
 		}
-		report, err := r.ask(ctx, w.target, r.system(team, *setup.Leader), r.briefing(team)+"\n"+fmt.Sprintf(presentationTask, position, extra, text.String()))
+		links := "Yalnızca raporlarda geçen linkleri kullan; mcp:// ile başlayanlar da geçerlidir ve olduğu gibi yazılmalıdır."
+		if len(box.order) > 0 {
+			links += " Eksik bir bilgiyi tamamlamak için şu araçları da kullanabilirsin ve sonuçlarını kaynak gösterebilirsin:\n  - " + strings.Join(box.access, "\n  - ") + "\n-"
+		}
+		report, err := r.work(ctx, w, box, r.system(team, *setup.Leader), r.briefing(team)+"\n"+fmt.Sprintf(presentationTask, position, links, extra, text.String()), "Sunumu yazıyor")
 		return output{report: report, summary: summaryOf(report)}, err
 	})
 	if err != nil {

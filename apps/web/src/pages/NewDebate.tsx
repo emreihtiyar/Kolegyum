@@ -6,7 +6,9 @@ import {
   fieldErrors,
   useDebate,
   useDebateTemplates,
+  openTools,
   useJury,
+  useMcp,
   useModels,
   useProviders,
   useSave,
@@ -30,6 +32,23 @@ import { SaveTemplateDialog } from './DebateTemplates'
 import { JuryFields } from './JuryFields'
 
 const draftKey = 'yeni-munazara'
+
+/** Seçilen şablonun kullandığı MCP sunucularından biri şu an çalışmayacaksa başlatmadan önce uyarır. */
+function McpWarning({ template }: { template: TeamTemplate }) {
+  const servers = useMcp().data
+  if (!servers) return null
+  const used = new Set([template.leader, ...template.agents].flatMap((a) => a.mcp ?? []).map((x) => x.id))
+  const broken = servers.filter((s) => used.has(s.id) && (s.status !== 'ok' || openTools(s).length === 0))
+  if (broken.length === 0) return null
+  return (
+    <Notice>
+      Bu şablondaki agent’lar şu MCP sunucularını şu an kullanamaz: {broken.map((s) => s.name).join(', ')}.{' '}
+      <Link to="/mcp" className="font-semibold underline underline-offset-2">
+        MCP sekmesini aç
+      </Link>
+    </Notice>
+  )
+}
 
 /** Formu gerekli tüm veriler geldikten sonra açar; başlangıç değeri adresteki kaynağa göre seçilir. */
 export function NewDebate() {
@@ -242,6 +261,7 @@ function DebateForm({ source, template, settings, jury, models, templates }: { s
                       ))}
                     </Select>
                   </Field>
+                  {chosen && <McpWarning template={chosen} />}
                   {perTeam ? (
                     <Field label="Model" error={errors[`${field}.model`]}>
                       <ModelPicker kind="chat" needsTools value={t.model} onChange={(model) => setTeam(i, { model })} empty="Ortak modeli kullanır" label={`${t.name} modeli`} />

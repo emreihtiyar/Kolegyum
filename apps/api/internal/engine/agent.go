@@ -87,6 +87,9 @@ func (r *round) ensure(ctx context.Context, j job, work func(context.Context, *w
 	if err := r.q.StartRun(ctx, store.StartRunParams{ID: run.ID, Activity: "Başlıyor"}); err != nil {
 		return run, err
 	}
+	if err := r.q.ClearToolCalls(ctx, run.ID); err != nil {
+		return run, err
+	}
 	r.hub.Notify(r.d.ID)
 
 	t, err := Resolve(ctx, r.q, r.box, r.d.UserID, j.agent.Model)
@@ -173,101 +176,20 @@ func (r *round) askDecision(ctx context.Context, t target, state any, questions 
 
 // ---- Araştırma
 
-const (
-	maxSearches = 6
-	maxReads    = 8
-	maxSteps    = 12
-	pageLimit   = 12000
-)
-
-func function(name, description, param, paramDescription string) any {
-	return map[string]any{"type": "function", "function": map[string]any{"name": name, "description": description,
-		"parameters": obj(map[string]any{param: map[string]any{"type": "string", "description": paramDescription}})}}
-}
-
 func (r *round) research(ctx context.Context, w *worker, team int, a model.Agent, plan *model.Plan) (output, error) {
-	var tools []any
-	var names []string
-	var search target // boşsa arama yapılamaz
-	if w.target.info.SupportsTools == nil || *w.target.info.SupportsTools {
-		for _, tool := range a.Tools {
-			switch tool {
-			case model.ToolSearch:
-				var err error
-				if search, err = Resolve(ctx, r.q, r.box, r.d.UserID, r.setup.SearchModel); err != nil {
-					continue
-				}
-				tools = append(tools, function(model.ToolSearch, "Web'de arama yapar; başlık, adres ve alıntı döndürür.", "query", "Arama sorgusu"))
-				names = append(names, fmt.Sprintf("web araması (en fazla %d)", maxSearches))
-			case model.ToolRead:
-				tools = append(tools, function(model.ToolRead, "Bir web sayfasının metnini getirir.", "url", "Sayfanın tam adresi"))
-				names = append(names, fmt.Sprintf("web sayfası okuma (en fazla %d)", maxReads))
-			}
-		}
-	}
-	access := "Bu turda web erişimin yok. Yalnızca bildiklerine ve sana verilen bilgilere dayan; doğrulanmamış bilgiyi kesin gibi yazma ve kaynak uydurma."
-	if len(tools) > 0 {
-		access = "Kullanabileceğin araçlar: " + strings.Join(names, ", ") + ". Rapora koyacağın önemli iddiaların sayfasını açıp doğrula."
+	box := r.toolbox(ctx, w, a)
+	defer box.close()
+	access := "Araçların:\n- " + strings.Join(box.access, "\n- ")
+	if len(box.order) == 0 {
+		access = "Bu turda web erişimin yok. Yalnızca bildiklerine ve sana verilen bilgilere dayan; doğrulanmamış bilgiyi kesin gibi yazma ve kaynak uydurma."
 	}
 	leader := r.setup.Teams[team].Leader.Name
-	messages := []any{llm.System(r.system(team, a)),
-		llm.User(r.briefing(team) + "\n" + fmt.Sprintf(researchTask, leader, plan.Briefing, w.task, access))}
-
-	searches, reads := 0, 0
-	for step := range maxSteps {
-		req := llm.ChatRequest{Messages: messages, Tools: tools}
-		if len(tools) > 0 && step == maxSteps-1 {
-			req.ToolChoice = "none"
-		}
-		w.activity(ctx, map[bool]string{true: "Düşünüyor", false: "Bulguları değerlendiriyor"}[step == 0])
-		res, err := r.chat(ctx, w.target, req)
-		if err != nil {
-			return output{}, err
-		}
-		if len(res.ToolCalls) == 0 {
-			if res.Content == "" {
-				return output{}, errors.New("model boş rapor döndürdü")
-			}
-			w.activity(ctx, "Rapor hazır")
-			return output{report: res.Content, summary: summaryOf(res.Content)}, nil
-		}
-		messages = append(messages, echo(res.Raw))
-		for _, call := range res.ToolCalls {
-			var args struct{ Query, URL string }
-			_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
-			var result string
-			switch {
-			case call.Function.Name == model.ToolSearch && args.Query != "" && search.info.ModelID != "":
-				if searches++; searches > maxSearches {
-					result = "Arama hakkın doldu. Elindeki bilgilerle raporu yaz."
-					break
-				}
-				w.searches = append(w.searches, args.Query)
-				w.activity(ctx, "Web'de arıyor: "+args.Query)
-				result = r.search(ctx, search, w, args.Query)
-			case call.Function.Name == model.ToolRead && args.URL != "":
-				if reads++; reads > maxReads {
-					result = "Sayfa okuma hakkın doldu. Elindeki bilgilerle raporu yaz."
-					break
-				}
-				w.activity(ctx, "Sayfa okuyor: "+args.URL)
-				page, err := r.pages.Read(ctx, args.URL)
-				if err != nil {
-					result = "Sayfa okunamadı: " + err.Error()
-					break
-				}
-				w.source(args.URL, page.Title, true)
-				result = page.Title + "\n\n" + clip(page.Text, pageLimit)
-			default:
-				result = "Geçersiz araç çağrısı."
-			}
-			if ctx.Err() != nil {
-				return output{}, ctx.Err()
-			}
-			messages = append(messages, llm.ToolResult(call.ID, result))
-		}
+	report, err := r.work(ctx, w, box, r.system(team, a), r.briefing(team)+"\n"+fmt.Sprintf(researchTask, leader, plan.Briefing, w.task, access), "Düşünüyor")
+	if err != nil {
+		return output{}, err
 	}
-	return output{}, errors.New("model araştırmayı bitirip rapor yazmadı")
+	w.activity(ctx, "Rapor hazır")
+	return output{report: report, summary: summaryOf(report)}, nil
 }
 
 // echo sağlayıcının mesajını araç döngüsünde geri göndermek için hazırlar. Düşünme alanları
